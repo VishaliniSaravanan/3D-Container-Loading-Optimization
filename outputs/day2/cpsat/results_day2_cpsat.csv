@@ -1,0 +1,3 @@
+dataset,status,packed,packed_volume_cm3,utilisation_pct,proven_bound_cm3,proven_bound_pct,floating_boxes,seconds
+medium,OPTIMAL,8,22583676,68.152,22583676,68.152,4,0.516
+large,FEASIBLE,16,24894707,75.126,26512371,80.008,8,60.074
