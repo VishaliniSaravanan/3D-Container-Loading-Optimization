@@ -10,6 +10,7 @@ Run:  python visualize_3d.py
 """
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -273,18 +274,20 @@ def save_multi_angle_pngs(
 ) -> list[Path]:
     """Save static PNG snapshots from multiple camera angles for PDF reports (D5)."""
     info = layout_summary(placements, packages, container, payload_kg)
-    unpacked_str = ", ".join(str(pid) for pid in info["unpacked_pids"]) or "None"
-    title = (
-        f"{title_prefix} — {info['utilisation_pct']:.2f}% "
-        f"({info['packed_count']}/{info['total_packages']} packed) | "
-        f"Unpacked: [{unpacked_str}]"
-    )
     folder = Path(out_dir)
     folder.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
     for tag, elev, azim in angles:
         p = folder / f"{stem}_{tag}.png"
-        draw(placements, container, str(p), elev=elev, azim=azim, title=title)
+        draw(
+            placements,
+            container,
+            str(p),
+            elev=elev,
+            azim=azim,
+            title=title_prefix,
+            unpacked=info["unpacked_pids"],
+        )
         paths.append(p)
     return paths
 
@@ -302,7 +305,10 @@ def _load_or_run_best(name: str, packages: list[Package], container: tuple[int, 
 
 
 def main() -> None:
-    for name, (packages, container, payload) in get_datasets(BASE_DIR).items():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--all", action="store_true", help="Export HTML/PNGs for all 4 sets in datasets/ if built")
+    args = ap.parse_args()
+    for name, (packages, container, payload) in get_datasets(BASE_DIR, use_suite=args.all).items():
         ds_dir = BASE_DIR / "outputs" / "day2" / "greedy" / name
         ds_dir.mkdir(parents=True, exist_ok=True)
         placements = _load_or_run_best(name, packages, container, payload)

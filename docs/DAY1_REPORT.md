@@ -34,4 +34,4 @@
 - **Deliberately bad demo layout:** `valid=False`, `utilisation=10.99%`, `- packages 1 and 2 overlap`.
 - **Adversarial referee probes:** Verified floating boxes pass by design, while `float`, `NaN`, `bool`, and zero/negative sizes are rejected without hiding real overlaps elsewhere; `numpy` integers (`np.int64`, `np.int32`) are accepted.
 - **Data parity:** `dataset.json` matched `container.json` + `packages.csv` exactly.
-- **Fixes applied:** Resolved a Matplotlib `3.10.6` crash in `draw()` (`facecolor="none"` -> `(0, 0, 0, 0)`), added `elev/azim/title` options, added runtime integer/positive-size guards in `validate()`, anchored paths to `BASE_DIR`, and added `load_dataset_json()`.
+- **Fixes applied:** Resolved a Matplotlib `3.10.6` crash in `draw()` (`facecolor="none"` -> solid container edges) and upgraded `draw()` to a 2-panel figure (left: 3D view with `tab20` colors and white pill IDs; right: top-down floor plan showing unused floor and dashed stacked boxes, plus `elev/azim/title/unpacked` options), added runtime integer/positive-size guards in `validate()`, anchored paths to `BASE_DIR`, and added `load_dataset_json()`.

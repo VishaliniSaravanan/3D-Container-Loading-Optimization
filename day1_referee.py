@@ -306,15 +306,19 @@ def load_dataset_json(folder=DATA_DIR):
     return packages, (c["length_cm"], c["width_cm"], c["height_cm"]), c["payload_kg"]
 
 
-# 3D Matplotlib plot
-def draw(placements, container=CONTAINER_CM, path="eyeball.png", elev=22, azim=-60, title=None):
+# 3D view + top-down floor plan plot
+def draw(placements, container=CONTAINER_CM, path="layout.png", elev=24, azim=-58, title=None, unpacked=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-    fig = plt.figure(figsize=(7, 5))
-    ax = fig.add_subplot(111, projection="3d")
+    cmap = plt.get_cmap("tab20")
+    color = lambda pid: cmap(pid % 20)
+    fig = plt.figure(figsize=(13, 5.6))
+    ax = fig.add_subplot(121, projection="3d")
+    L, W, H = container
 
     def faces(x, y, z, l, w, h):
         v = [(x, y, z), (x + l, y, z), (x + l, y + w, z), (x, y + w, z),
@@ -322,19 +326,49 @@ def draw(placements, container=CONTAINER_CM, path="eyeball.png", elev=22, azim=-
         idx = [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (0, 3, 7, 4)]
         return [[v[i] for i in f] for f in idx]
 
-    ax.add_collection3d(Poly3DCollection(faces(0, 0, 0, *container), alpha=0.03,
-                                         edgecolor="k", facecolor=(0, 0, 0, 0)))
+    corners = [(a, b, c) for a in (0, L) for b in (0, W) for c in (0, H)]
+    for p, q in itertools.combinations(corners, 2):
+        if sum(p[i] != q[i] for i in range(3)) == 1:
+            ax.plot3D(*zip(p, q), color="black", linewidth=1.3)
+
     for p in placements:
-        ax.add_collection3d(Poly3DCollection(faces(p.x, p.y, p.z, p.l, p.w, p.h),
-                                             alpha=0.5, edgecolor="k"))
-        ax.text(p.x + p.l / 2, p.y + p.w / 2, p.z + p.h / 2, str(p.pid))
-    ax.set_xlim(0, container[0]); ax.set_ylim(0, container[1]); ax.set_zlim(0, container[2])
+        ax.add_collection3d(Poly3DCollection(faces(p.x, p.y, p.z, p.l, p.w, p.h), alpha=0.55,
+                                             facecolor=color(p.pid), edgecolor="k", linewidth=0.8))
+    for p in placements:
+        t = ax.text(p.x + p.l / 2, p.y + p.w / 2, p.z + p.h, str(p.pid), ha="center", va="center",
+                    fontsize=10, fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="black", lw=0.6, alpha=0.95))
+        t.set_zorder(100)
+    ax.set_xlim(0, L); ax.set_ylim(0, W); ax.set_zlim(0, H)
     ax.set_box_aspect(container)
+    ax.set_xlabel("x length (cm)"); ax.set_ylabel("y width (cm)"); ax.set_zlabel("z height (cm)")
     ax.view_init(elev=elev, azim=azim)
-    ax.set_xlabel("x (length)"); ax.set_ylabel("y (width)"); ax.set_zlabel("z (height)")
-    if title:
-        ax.set_title(title, fontsize=9)
-    fig.savefig(path, dpi=120, bbox_inches="tight")
+
+    ax2 = fig.add_subplot(122)
+    ax2.add_patch(Rectangle((0, 0), L, W, fill=False, edgecolor="black", linewidth=2))
+    for p in sorted(placements, key=lambda q: q.z):
+        ax2.add_patch(Rectangle((p.x, p.y), p.l, p.w, facecolor=color(p.pid), edgecolor="k",
+                                alpha=0.55 if p.z == 0 else 0.35, linewidth=0.8,
+                                linestyle="-" if p.z == 0 else "--"))
+        if p.z == 0:
+            ax2.text(p.x + p.l / 2, p.y + p.w / 2, str(p.pid), ha="center", va="center",
+                     fontsize=9, fontweight="bold")
+        else:
+            ax2.text(p.x + 4, p.y + p.w - 4, f"{p.pid} (z={p.z})", ha="left", va="top", fontsize=8,
+                     fontweight="bold", bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    ax2.set_xlim(-5, L + 5); ax2.set_ylim(-5, W + 5); ax2.set_aspect("equal")
+    ax2.set_xlabel("x length (cm)"); ax2.set_ylabel("y width (cm)")
+    ax2.set_title("Top view (white = unused floor, dashed = stacked)", fontsize=10)
+
+    used = sum(p.volume for p in placements)
+    head = title + "  |  " if title else ""
+    fig.suptitle(f"{head}{len(placements)} packed, volume used {100 * used / container_volume(container):.1f}%, "
+                 f"unused {100 * (1 - used / container_volume(container)):.1f}%", fontsize=12)
+    if unpacked:
+        fig.text(0.5, 0.01, "Not packed: " + ", ".join(str(i) for i in sorted(unpacked)),
+                 ha="center", fontsize=10)
+    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
+    fig.savefig(path, dpi=130)
     plt.close(fig)
 
 
@@ -364,6 +398,10 @@ if __name__ == "__main__":
 
     eyeball_path = BASE_DIR / "outputs" / "day1" / "eyeball.png"
     eyeball_path.parent.mkdir(parents=True, exist_ok=True)
-    draw([Placement(1, 0, 0, 0, 100, 100, 100), Placement(2, 100, 0, 0, 100, 100, 100)],
-         container, str(eyeball_path))
+    draw(
+        [Placement(1, 0, 0, 0, 100, 100, 100), Placement(2, 100, 0, 0, 100, 100, 100)],
+        container,
+        str(eyeball_path),
+        title="Day 1 Coordinate & Flush-Face Check (2 x 100cm cubes)",
+    )
     print("\nwrote data/packages.csv, data/container.json, data/dataset.json, outputs/day1/eyeball.png")

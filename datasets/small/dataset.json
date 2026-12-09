@@ -1,0 +1,90 @@
+{
+  "container": {
+    "length_cm": 590,
+    "width_cm": 235,
+    "height_cm": 239,
+    "payload_kg": 7752
+  },
+  "packages": [
+    {
+      "pid": 1,
+      "length_cm": 159,
+      "width_cm": 126,
+      "height_cm": 194,
+      "weight_kg": 742,
+      "rotatable": true
+    },
+    {
+      "pid": 2,
+      "length_cm": 151,
+      "width_cm": 110,
+      "height_cm": 196,
+      "weight_kg": 557,
+      "rotatable": true
+    },
+    {
+      "pid": 3,
+      "length_cm": 128,
+      "width_cm": 184,
+      "height_cm": 179,
+      "weight_kg": 624,
+      "rotatable": true
+    },
+    {
+      "pid": 4,
+      "length_cm": 230,
+      "width_cm": 192,
+      "height_cm": 169,
+      "weight_kg": 2590,
+      "rotatable": false
+    },
+    {
+      "pid": 5,
+      "length_cm": 145,
+      "width_cm": 127,
+      "height_cm": 179,
+      "weight_kg": 748,
+      "rotatable": true
+    },
+    {
+      "pid": 6,
+      "length_cm": 194,
+      "width_cm": 128,
+      "height_cm": 131,
+      "weight_kg": 589,
+      "rotatable": true
+    },
+    {
+      "pid": 7,
+      "length_cm": 142,
+      "width_cm": 110,
+      "height_cm": 187,
+      "weight_kg": 1054,
+      "rotatable": true
+    },
+    {
+      "pid": 8,
+      "length_cm": 222,
+      "width_cm": 174,
+      "height_cm": 132,
+      "weight_kg": 648,
+      "rotatable": true
+    },
+    {
+      "pid": 9,
+      "length_cm": 145,
+      "width_cm": 153,
+      "height_cm": 146,
+      "weight_kg": 431,
+      "rotatable": true
+    },
+    {
+      "pid": 10,
+      "length_cm": 151,
+      "width_cm": 188,
+      "height_cm": 139,
+      "weight_kg": 631,
+      "rotatable": true
+    }
+  ]
+}

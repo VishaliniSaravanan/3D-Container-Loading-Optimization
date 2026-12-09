@@ -11,9 +11,9 @@ import csv
 import json
 import random
 import statistics
-import time
 from pathlib import Path
 
+from timing import StageTimer
 from day1_referee import (
     CONTAINER_CM,
     Package,
@@ -170,15 +170,18 @@ def run_single(
     order_name: str,
     rule: str,
 ) -> dict:
-    order = sorted(packages, key=ORDERS[order_name])
-    t0 = time.perf_counter()
-    placed = greedy_pack(order, container, payload, rule)
-    secs = time.perf_counter() - t0
-    res = score(placed, packages, container, payload)
+    t = StageTimer()
+    with t.stage("pack"):
+        order = sorted(packages, key=ORDERS[order_name])
+        placed = greedy_pack(order, container, payload, rule)
+    with t.stage("validate"):
+        res = score(placed, packages, container, payload)
     assert res["valid"], f"INVALID layout from {order_name}/{rule}: {res['violations']}"
+    rep = t.report()
     return {
         "placed": placed,
-        "seconds": secs,
+        "seconds": rep["pack"],
+        "stages": rep,
         "res": res,
         "floating": len(unsupported(placed)),
     }
@@ -196,21 +199,24 @@ def run_restarts(
     pool = list(packages)
     vols = []
     best_res, best_placed = None, None
-    t0 = time.perf_counter()
+    t = StageTimer()
     for _ in range(n):
         rng.shuffle(pool)
-        placed = greedy_pack(list(pool), container, payload, rule)
-        res = score(placed, packages, container, payload)
+        with t.stage("pack"):
+            placed = greedy_pack(list(pool), container, payload, rule)
+        with t.stage("validate"):
+            res = score(placed, packages, container, payload)
         assert res["valid"], f"INVALID restart layout: {res['violations']}"
         vols.append(res["packed_volume_cm3"])
         if best_res is None or better(res, best_res):
             best_res, best_placed = res, placed
-    secs = time.perf_counter() - t0
+    rep = t.report()
     assert best_placed is not None and best_res is not None
     return {
         "placed": best_placed,
         "res": best_res,
-        "seconds": secs,
+        "seconds": rep["total_wall"],
+        "stages": rep,
         "seed": seed,
         "n": n,
         "rule": rule,
@@ -246,7 +252,13 @@ def make_large_dataset(
     raise RuntimeError("no large dataset found in range")
 
 
-def get_datasets(root: Path = BASE_DIR) -> dict:
+def get_datasets(root: Path = BASE_DIR, use_suite: bool = False) -> dict:
+    if use_suite and (root / "datasets" / "small" / "packages.csv").exists():
+        return {
+            name: load_dataset(root / "datasets" / name)
+            for name in ("small", "medium", "large", "large_weight_stress")
+            if (root / "datasets" / name / "packages.csv").exists()
+        }
     out = {}
     med = root / "data"
     if not (med / "packages.csv").exists():
@@ -267,18 +279,20 @@ def main() -> None:
     ap.add_argument("--restarts", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--rule", default="first_feasible", choices=list(RULES))
+    ap.add_argument("--all", action="store_true", help="Run all 4 sets in datasets/ if built")
     args = ap.parse_args()
 
     out_dir = BASE_DIR / "outputs" / "day2" / "greedy"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = []
-    for name, (packages, container, payload) in get_datasets().items():
+    for name, (packages, container, payload) in get_datasets(BASE_DIR, use_suite=args.all).items():
         cvol = container_volume(container)
         total = sum(p.volume for p in packages)
         ub = volume_upper_bound(packages, cvol, payload)
+        bound_note = " (weak)" if ub >= 0.90 * cvol else " (weight-limited)"
         print(
             f"\n=== {name}: {len(packages)} packages, {100 * total / cvol:.1f}% of container, "
-            f"payload {payload} kg, volume-only bound {100 * ub / cvol:.2f}% (weak) ==="
+            f"payload {payload} kg, 1D bound {100 * ub / cvol:.2f}%{bound_note} ==="
         )
 
         print("  single pass, every order x rule:")
@@ -297,6 +311,7 @@ def main() -> None:
                     name, "single", rule, order_name, res["packed_count"],
                     res["packed_volume_cm3"], round(res["utilisation_pct"], 3),
                     r["floating"], round(r["seconds"], 5), "", "", "",
+                    round(r["stages"]["pack"], 5), round(r["stages"]["validate"], 5),
                 ])
                 if best_single is None or better(res, best_single["res"]):
                     best_single = r | {"rule": rule, "order": order_name}
@@ -319,17 +334,29 @@ def main() -> None:
             f"    mean  = {100 * rs['mean_vol'] / cvol:.2f}%   std = "
             f"{100 * rs['std_vol'] / cvol:.2f} points   worst = {100 * rs['worst_vol'] / cvol:.2f}%"
         )
-        print(f"    time  = {rs['seconds']:.1f}s total")
+        st = rs["stages"]
+        print(
+            f"    time  = {st['total_wall']:.2f}s wall clock "
+            f"(pack {st['pack']:.2f}s, referee validation {st['validate']:.2f}s, other {st['other']:.2f}s)"
+        )
         rows.append([
             name, "restarts", rs["rule"], f"random x{rs['n']}", r["packed_count"],
             r["packed_volume_cm3"], round(r["utilisation_pct"], 3), rs["floating"],
             round(rs["seconds"], 3), round(100 * rs['mean_vol'] / cvol, 3),
             round(100 * rs['std_vol'] / cvol, 3), rs["seed"],
+            round(st["pack"], 3), round(st["validate"], 3),
         ])
 
         ds_dir = out_dir / name
         ds_dir.mkdir(parents=True, exist_ok=True)
-        draw(rs["placed"], container, str(ds_dir / f"day2_restart_best_{name}.png"))
+        used = {p.pid for p in rs["placed"]}
+        draw(
+            rs["placed"],
+            container,
+            str(ds_dir / f"day2_restart_best_{name}.png"),
+            title=f"{name}: best of {rs['n']} restarts",
+            unpacked=[p.pid for p in packages if p.pid not in used],
+        )
         with open(ds_dir / f"day2_restart_best_{name}.json", "w") as f:
             json.dump([p.__dict__ for p in rs["placed"]], f, indent=1)
 
@@ -338,7 +365,7 @@ def main() -> None:
         wr.writerow([
             "dataset", "method", "rule", "order", "packed", "packed_volume_cm3",
             "utilisation_pct", "floating_boxes", "seconds",
-            "mean_util_pct", "std_util_pct", "seed",
+            "mean_util_pct", "std_util_pct", "seed", "pack_seconds", "validate_seconds",
         ])
         wr.writerows(rows)
     print("\nwrote outputs/day2/greedy/results_day2_strong.csv and {medium,large}/day2_restart_best_*.png/json")

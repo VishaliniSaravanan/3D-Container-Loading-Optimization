@@ -92,13 +92,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seconds", type=int, default=60)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--all", action="store_true", help="Run all 4 sets in datasets/ if built")
     args = ap.parse_args()
 
     out_dir = BASE_DIR / "outputs" / "day2" / "cpsat"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = []
 
-    for name, (packages, container, payload) in get_datasets(BASE_DIR).items():
+    for name, (packages, container, payload) in get_datasets(BASE_DIR, use_suite=args.all).items():
         cvol = container_volume(container)
         r = solve(packages, container, payload, seconds=args.seconds, workers=args.workers)
         res = score(r["placed"], packages, container, payload)

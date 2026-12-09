@@ -8,7 +8,7 @@
 | Aspect | Day 1 | Day 2 |
 | :--- | :--- | :--- |
 | **Role** | Referee & dataset generator only (no solver) | Classical greedy/restarts baseline + CP-SAT 3D reference + interactive 3D visuals |
-| **Datasets** | Medium set (`12` packages, `128.83%` vol) | Medium (`12` pkgs) + Large set (`20` pkgs, sides `70–180 cm`, `116.4%` vol) |
+| **Datasets** | Medium set (`12` packages, `128.83%` vol) | Medium (`12` pkgs) + Large (`20` pkgs, `116.4%` vol), plus 4-tier `datasets/` (`small`, `medium`, `large`, `large_weight_stress`) |
 | **Placement Positions** | Manual coordinates | Candidate points: `(0,0,0)` + 3 points beside each placed box, sorted `(z, y, x)` |
 | **Solvers** | None | Greedy packer (**4 orderings × 3 rules** + **2,000 random restarts**) + **OR-Tools CP-SAT** (`60 s`) |
 | **Physics Diagnostics** | Geometry + payload only | Informational `unsupported()` check counting boxes at `z > 0` with `< 100%` base coverage |
@@ -21,11 +21,25 @@
 3. **Orderings, Rules & Restarts:** Tests 4 descending orderings (`volume`, `longest_edge`, `weight`, `footprint`) × 3 placement rules (`first_feasible`, `lowest_z_then_x`, `tight_far_wall`), plus `run_restarts(..., n=2000, seed=42)`.
 4. **Memory-Safe 1D Upper Bound (`volume_upper_bound`):** Exact `O(n)`-memory DFS branch-and-bound with suffix volume sums over container volume and payload.
 5. **Exact 3D Classical Reference (`day2_cpsat_reference.py`):** OR-Tools CP-SAT formulation over continuous integer `(x, y, z)` coordinates with `6`-way pairwise separation and `60 s` budget (`workers=8`), tightening the weak 1D bound into a proven 3D ceiling.
-6. **Interactive & Report Visualisation (`visualize_3d.py`):** Produces standalone offline Plotly HTMLs (mouse rotate/zoom/pan, faint container wireframe for empty space, `#pid` labels, hover details, utilisation %, `Unpacked PIDs`) for demos (D6), plus 3 camera-angle static PNGs (`front_iso`, `rear_iso`, `top_side`) for reports (D5).
+6. **Stage Timing & 4-Tier Synthetic Suite (`timing.py`, `build_datasets.py`, `audit_dataset.py`):** `StageTimer` separates `pack` (solver) time from referee `validate` time and `total_wall` in `results_day2_strong.csv`. `build_datasets.py` generates `datasets/{small, medium, large, large_weight_stress}` (`large_weight_stress` keeps the 20 `large` box sizes with log-uniform random densities `80–1200 kg/m³` and a bisected payload giving a `~72%` 1D bound), and `audit_dataset.py` verifies hardness and integer compatibility.
+7. **Interactive & Report Visualisation (`visualize_3d.py`):** Produces standalone offline Plotly HTMLs (mouse rotate/zoom/pan, faint container wireframe for empty space, `#pid` labels, hover details, utilisation %, `Unpacked PIDs`) for demos (D6), plus 3 camera-angle 2-panel (3D + top-down floor plan) static PNGs (`front_iso`, `rear_iso`, `top_side`) for reports (D5).
 
 ## 3. Observed Benchmark Results
 
-### Greedy & Restarts — Medium (`12` packages, `128.8%` volume, `8,600 kg` payload, 1D bound `99.95%`)
+### 4-Tier Classical Summary (`small`, `medium`, `large`, `large_weight_stress`)
+
+From `outputs/day2/greedy/results_day2_strong.csv` and `outputs/day2/cpsat/results_day2_cpsat.csv`:
+
+| Dataset | Single-Pass Best | Restarts (`×2000`, `StageTimer`) | OR-Tools CP-SAT (`60 s`) | 1D Bound |
+| :--- | :--- | :--- | :--- | :--- |
+| **`small`** (`10` pkgs) | `50.63%` (`3/10`, `0.2 ms`, `0` float) | **`56.55%`** (`4/10`, `0.38 s` wall: `0.25 s` pack / `0.10 s` val, `0` float) | **`58.48%` OPTIMAL** (`5/10`, `0.22 s`, `0` float) | `99.95%` |
+| **`medium`** (`12` pkgs) | `57.41%` (`6/12`, `0.3 ms`, `1` float) | **`63.45%`** (`7/12`, `0.68 s` wall: `0.44 s` pack / `0.21 s` val, `1` float) | **`68.15%` OPTIMAL** (`8/12`, `0.08 s`, `3` float) | `99.95%` |
+| **`large`** (`20` pkgs) | `61.46%` (`11/20`, `1.1 ms`, `3` float) | **`63.83%`** (`14/20`, `3.16 s` wall: `2.26 s` pack / `0.72 s` val, `3` float) | **`75.16%` FEASIBLE** (`15/20`, `84.84%` bound, `60.07 s`, `5` float) | `100.00%` |
+| **`large_weight_stress`** (`20` pkgs, `3,323 kg`) | `53.26%` (`7/20`, `0.3 ms`, `0` float) | **`57.53%`** (`11/20`, `1.09 s` wall: `0.56 s` pack / `0.43 s` val, `2` float) | **`67.50%` OPTIMAL** (`12/20`, `0.39 s`, `5` float) | `72.42%` |
+
+*(Note: `medium` CP-SAT also ran earlier at `68.15%` in `0.2–0.5 s` with `4` floating boxes, and `large` reached `75.13%` / `80.01%` bound in an earlier `workers=8` 60 s run.)*
+
+### Medium Dataset (`12` packages, `128.8%` volume, `8,600 kg` payload, 1D bound `99.95%`)
 
 | Method | Rule | Order | Packed | Volume (`cm³`) | Utilisation | Floating | Time (`s`) |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
