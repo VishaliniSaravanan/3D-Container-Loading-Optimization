@@ -10,12 +10,12 @@ Create a reduced candidate-placement set, formulate a QUBO selection model with 
 - Built and ran an initial dense slack-bit QUBO prototype (`day3_qubo.py`) across all 4 tiers + `--ablation` (`large`, `cap=300`), diagnosed why it timed out slowly (`96–213 s`) with `0%` raw feasibility, and removed it cleanly.
 - Implemented the sparse hybrid QUBO pipeline (`day3_hybrid.py`) with `mirror_variants()` candidate generation (`top_k=15`, `n_random=2000`, `cap=600` + round-robin corner fill), vectorised `conflict_pairs()`, sparse `build_qubo()` (`lam=1.1`, adaptive `mu`), modular `make_sampler()` / `solve_qubo()` (`sa`, `pimc` simulated quantum annealing, `tabu`, `steepest`, `random`, or any `dimod.Sampler`), `repair()` with detailed raw violation counters and `greedy_pack(..., preplaced=...)` backfill, `exact_over_candidates()`, and `greedy_equal_time()`.
 - Wrote `tests/test_day3_hybrid.py` covering `12` exhaustive `ExactSolver` small-instance ground states, `lam=0.5` penalty breakdown proof, exact vs vectorised conflict checks, BQM sparsity invariants, mirror validity, broken-input `repair()`, candidate ceiling bounds, `weight_is_binding()`, end-to-end determinism, and parametrized tests over all 5 modular solver backends + arbitrary `dimod.RandomSampler()` injection (`7` new modular-backend test cases added after the initial `22`-test run).
-- Documented the QUBO mathematical formulation and engineering notebook pages (`notebook/DAY1.md`, `notebook/DAY2.md`, `notebook/DAY3.md`, `notebook/DAY3_QUBO_DESIGN.md`), updated `DECISIONS.md` (#14), and recorded the Day 3 run across all 4 datasets (`outputs/day3/results_day3_hybrid.csv`).
+- Documented the QUBO mathematical formulation and modular backend architecture inside `docs/DAY3_REPORT.md` and `DECISIONS.md` (#14–#15), moved source modules cleanly into `src/`, and recorded the Day 3 run across all 4 datasets (`outputs/day3/results_day3_hybrid.csv`).
 
 ## What I Built
-- [day3_hybrid.py](../day3_hybrid.py): Sparse hybrid candidate + QUBO + SA + repair/backfill pipeline with `StageTimer` attribution, equal-time greedy, candidate CP-SAT ceiling, and optional full CP-SAT comparison.
-- [tests/test_day3_hybrid.py](../tests/test_day3_hybrid.py): `22` unit, exact-ground-state, property, and integration tests.
-- [notebook/](../notebook/DAY3.md): Organized Day 1–3 engineering notebook summaries plus [DAY3_QUBO_DESIGN.md](../notebook/DAY3_QUBO_DESIGN.md).
+- [src/day3_hybrid.py](../src/day3_hybrid.py): Sparse hybrid candidate + QUBO + SA + repair/backfill pipeline with `StageTimer` attribution, equal-time greedy, candidate CP-SAT ceiling, and optional full CP-SAT comparison.
+- [tests/test_day3_hybrid.py](../tests/test_day3_hybrid.py): `29` unit, exact-ground-state, modular-backend, property, and integration tests.
+- [docs/DAY3_REPORT.md](../docs/DAY3_REPORT.md): Formal Day 3 report incorporating QUBO mathematical formulation (variables, objective, penalties), brief comparison, fixes, limitations, and benchmark results.
 - [outputs/day3/](../outputs/day3/results_day3_hybrid.csv): Benchmark CSV plus per-dataset `layout_<name>.json`, `hybrid_<name>.png`, and interactive `hybrid_<name>.html` files.
 
 ## Commands I Ran

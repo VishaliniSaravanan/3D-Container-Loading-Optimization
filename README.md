@@ -5,13 +5,13 @@ Status: **Day 3 of 5** (Day 1 referee + Day 2 classical & CP-SAT benchmarks + Da
 ## Run
 ```bash
 pip install -r requirements.txt
-python day1_referee.py
-python build_datasets.py
-python audit_dataset.py datasets/*/dataset.json
-python day2_strong_baseline.py --all
-python day2_cpsat_reference.py --seconds 60 --all
-python day3_hybrid.py --full-cpsat-seconds 30
-python visualize_3d.py --all
+python src/day1_referee.py
+python src/build_datasets.py
+python src/audit_dataset.py datasets/*/dataset.json
+python src/day2_strong_baseline.py --all
+python src/day2_cpsat_reference.py --seconds 60 --all
+python src/day3_hybrid.py --full-cpsat-seconds 30
+python src/visualize_3d.py --all
 pytest -q
 ```
 
@@ -46,7 +46,7 @@ CP-SAT proved the true 3D optima for `small` (`58.48%`), `medium` (`68.15%`), an
 ## Day 3 — Sparse Hybrid Classical + QUBO Prototype
 
 - **What needed to be done:** Construct a reduced candidate-placement set, formulate a QUBO selection model with assignment and overlap conflict penalties, solve with simulated annealing (`dwave-samplers`), repair any raw violations back into validated layouts, and attribute gains against equal-time greedy restarts and exact candidate-set CP-SAT.
-- **What went wrong initially & how I fixed it:** My first QUBO prototype (`day3_qubo.py`) encoded payload weight quadratically with binary slack bits, creating an all-to-all dense graph whose squared kilogram terms dwarfed `[0, 1]` volume rewards (`96.31 s`–`212.92 s` runtimes, `0%` raw feasibility, worse than greedy everywhere). I replaced it with [day3_hybrid.py](day3_hybrid.py): mirror-reflected greedy candidates (`--cap 600`), sparse conflict-only couplings (`lam = 1.1`), an adaptive linear weight price `mu` triggered by `weight_is_binding()`, a modular `--sampler` interface (`sa`, `pimc` simulated quantum annealing, `tabu`, `steepest`, `random`, or any `dimod.Sampler`), and deterministic conflict-drop + weight-trim + greedy-backfill `repair()` logging raw violation breakdown (`raw_duplicates`, `raw_overlap_pairs`, `raw_overweight_runs`).
+- **What went wrong initially & how I fixed it:** My first QUBO prototype (`day3_qubo.py`) encoded payload weight quadratically with binary slack bits, creating an all-to-all dense graph whose squared kilogram terms dwarfed `[0, 1]` volume rewards (`96.31 s`–`212.92 s` runtimes, `0%` raw feasibility, worse than greedy everywhere). I replaced it with [src/day3_hybrid.py](src/day3_hybrid.py): mirror-reflected greedy candidates (`--cap 600`), sparse conflict-only couplings (`lam = 1.1`), an adaptive linear weight price `mu` triggered by `weight_is_binding()`, a modular `--sampler` interface (`sa`, `pimc` simulated quantum annealing, `tabu`, `steepest`, `random`, or any `dimod.Sampler`), and deterministic conflict-drop + weight-trim + greedy-backfill `repair()` logging raw violation breakdown (`raw_duplicates`, `raw_overlap_pairs`, `raw_overweight_runs`).
 - **Results (`outputs/day3/results_day3_hybrid.csv`, `sampler=sa`, `98 passed in 13.04s`):**
 
 | Dataset | Conflicts (`mu`) | Raw Valid (dup/ov/wt) | Hybrid Final | Cand CP-SAT (`20 s`) | Equal-Time Greedy | Full CP-SAT (`30 s`) | Wall (`s`) |
@@ -62,24 +62,22 @@ CP-SAT proved the true 3D optima for `small` (`58.48%`), `medium` (`68.15%`), an
 
 ```text
 Container_Optimization/
-├── README.md                  # Overview, Day 1/2 results & run commands
+├── README.md                  # Overview, Day 1-3 results & run instructions
 ├── requirements.txt           # Python dependencies (including dimod & dwave-samplers)
 ├── DECISIONS.md               # Modelling choices, rationale & costs
-├── day1_referee.py            # Data model, validator, voxel cross-checker
-├── day2_strong_baseline.py    # Candidate points, 4x3 greedy rules, 2000 restarts, DFS bound
-├── day2_cpsat_reference.py    # OR-Tools CP-SAT exact/bounded 3D reference
-├── day3_hybrid.py             # Hybrid QUBO (mirror candidates, sparse BQM, SA, repair, attribution)
-├── timing.py                  # StageTimer (pack / validate / wall-clock split)
-├── build_datasets.py          # Builds 4-tier datasets/ (small, medium, large, weight stress)
-├── audit_dataset.py           # Dataset hardness & referee compatibility audit
-├── visualize_3d.py            # Offline Plotly HTML (D6) + 3-angle PNGs (D5)
-├── data/                      # Medium dataset (12 packages, seed=42)
-├── data_large/                # Large dataset (20 packages, 70-180 cm)
-├── datasets/                  # 4-tier comparison suite (small, medium, large, large_weight_stress)
-├── tests/                     # Pytest suites
-├── notebook/                  # Day 1, Day 2, and Day 3 engineering notes + QUBO design
-├── docs/                      # Daily reports
-├── logs/                      # Detailed daily logs (DAY1_LOG.md, DAY2_LOG.md, DAY3_LOG.md)
+├── src/
+│   ├── day1_referee.py        # Data model, validator, voxel cross-checker
+│   ├── day2_strong_baseline.py# Candidate points, 4x3 greedy rules, 2000 restarts, DFS bound
+│   ├── day2_cpsat_reference.py# OR-Tools CP-SAT exact/bounded 3D reference
+│   ├── day3_hybrid.py         # Hybrid QUBO (mirror candidates, sparse BQM, modular samplers, repair)
+│   ├── timing.py              # StageTimer (pack / validate / wall-clock split)
+│   ├── build_datasets.py      # Builds 4-tier datasets/ (small, medium, large, weight stress)
+│   ├── audit_dataset.py       # Dataset hardness & referee compatibility audit
+│   └── visualize_3d.py        # Offline Plotly HTML (D6) + 3-angle PNGs (D5)
+├── datasets/                  # 4-tier benchmark suite (small, medium, large, large_weight_stress)
+├── tests/                     # Pytest suites (imports src/ via conftest.py)
+├── docs/                      # Formal daily reports (DAY1_REPORT.md, DAY2_REPORT.md, DAY3_REPORT.md)
+├── logs/                      # Chronological daily logs (DAY1_LOG.md, DAY2_LOG.md, DAY3_LOG.md)
 └── outputs/
     ├── day1/                  # eyeball.png (coordinate & flush-face sanity check)
     ├── day2/

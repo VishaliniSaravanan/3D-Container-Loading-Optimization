@@ -6,7 +6,7 @@ Produces:
      package ID labels, utilisation %, and unpacked package IDs) for D6 / demos.
   2. Multi-angle static PNG figures for D5 PDF reports.
 
-Run:  python visualize_3d.py
+Run:  python src/visualize_3d.py --all
 """
 from __future__ import annotations
 
@@ -31,12 +31,12 @@ DEFAULT_ANGLES: tuple[tuple[str, float, float], ...] = (
 )
 
 _QUAD_FACES = (
-    (0, 1, 2, 3),  # bottom
-    (4, 5, 6, 7),  # top
-    (0, 1, 5, 4),  # front
-    (2, 3, 7, 6),  # back
-    (1, 2, 6, 5),  # right
-    (0, 3, 7, 4),  # left
+    (0, 1, 2, 3),
+    (4, 5, 6, 7),
+    (0, 1, 5, 4),
+    (2, 3, 7, 6),
+    (1, 2, 6, 5),
+    (0, 3, 7, 4),
 )
 
 _EDGES = (
@@ -125,7 +125,6 @@ def build_plotly_figure(
     floating_set = set(info["floating_pids"])
     fig = go.Figure()
 
-    # Faint container wireframe so empty volume is clearly visible
     cx, cy, cz = wireframe_segments(0, 0, 0, *container)
     fig.add_trace(
         go.Scatter3d(

@@ -3,167 +3,167 @@
     "length_cm": 590,
     "width_cm": 235,
     "height_cm": 239,
-    "payload_kg": 3323
+    "payload_kg": 3417
   },
   "packages": [
     {
       "pid": 1,
-      "length_cm": 163,
-      "width_cm": 100,
+      "length_cm": 109,
+      "width_cm": 96,
       "height_cm": 174,
-      "weight_kg": 1282,
-      "rotatable": true
+      "weight_kg": 823,
+      "rotatable": false
     },
     {
       "pid": 2,
-      "length_cm": 147,
-      "width_cm": 89,
-      "height_cm": 178,
-      "weight_kg": 199,
-      "rotatable": true
+      "length_cm": 101,
+      "width_cm": 80,
+      "height_cm": 176,
+      "weight_kg": 122,
+      "rotatable": false
     },
     {
       "pid": 3,
-      "length_cm": 77,
-      "width_cm": 93,
-      "height_cm": 93,
-      "weight_kg": 112,
+      "length_cm": 78,
+      "width_cm": 174,
+      "height_cm": 154,
+      "weight_kg": 352,
       "rotatable": true
     },
     {
       "pid": 4,
-      "length_cm": 93,
-      "width_cm": 87,
-      "height_cm": 123,
-      "weight_kg": 146,
+      "length_cm": 159,
+      "width_cm": 180,
+      "height_cm": 162,
+      "weight_kg": 679,
       "rotatable": true
     },
     {
       "pid": 5,
-      "length_cm": 114,
-      "width_cm": 113,
-      "height_cm": 85,
-      "weight_kg": 644,
-      "rotatable": true
+      "length_cm": 149,
+      "width_cm": 95,
+      "height_cm": 97,
+      "weight_kg": 807,
+      "rotatable": false
     },
     {
       "pid": 6,
-      "length_cm": 158,
-      "width_cm": 170,
-      "height_cm": 105,
-      "weight_kg": 1410,
+      "length_cm": 159,
+      "width_cm": 144,
+      "height_cm": 98,
+      "weight_kg": 1122,
       "rotatable": true
     },
     {
       "pid": 7,
-      "length_cm": 77,
-      "width_cm": 70,
-      "height_cm": 174,
-      "weight_kg": 840,
+      "length_cm": 111,
+      "width_cm": 92,
+      "height_cm": 80,
+      "weight_kg": 732,
       "rotatable": true
     },
     {
       "pid": 8,
-      "length_cm": 142,
+      "length_cm": 167,
       "width_cm": 172,
-      "height_cm": 159,
-      "weight_kg": 393,
-      "rotatable": false
-    },
-    {
-      "pid": 9,
-      "length_cm": 73,
-      "width_cm": 77,
-      "height_cm": 79,
-      "weight_kg": 111,
+      "height_cm": 144,
+      "weight_kg": 419,
       "rotatable": true
     },
     {
+      "pid": 9,
+      "length_cm": 112,
+      "width_cm": 95,
+      "height_cm": 175,
+      "weight_kg": 467,
+      "rotatable": false
+    },
+    {
       "pid": 10,
-      "length_cm": 105,
-      "width_cm": 149,
-      "height_cm": 116,
-      "weight_kg": 157,
+      "length_cm": 123,
+      "width_cm": 126,
+      "height_cm": 101,
+      "weight_kg": 136,
       "rotatable": false
     },
     {
       "pid": 11,
-      "length_cm": 154,
-      "width_cm": 176,
-      "height_cm": 172,
-      "weight_kg": 674,
+      "length_cm": 158,
+      "width_cm": 119,
+      "height_cm": 92,
+      "weight_kg": 250,
       "rotatable": true
     },
     {
       "pid": 12,
-      "length_cm": 121,
-      "width_cm": 73,
-      "height_cm": 126,
-      "weight_kg": 350,
+      "length_cm": 135,
+      "width_cm": 82,
+      "height_cm": 87,
+      "weight_kg": 303,
       "rotatable": true
     },
     {
       "pid": 13,
-      "length_cm": 116,
-      "width_cm": 113,
-      "height_cm": 115,
-      "weight_kg": 130,
+      "length_cm": 153,
+      "width_cm": 153,
+      "height_cm": 82,
+      "weight_kg": 165,
       "rotatable": false
     },
     {
       "pid": 14,
-      "length_cm": 118,
-      "width_cm": 142,
-      "height_cm": 161,
-      "weight_kg": 370,
-      "rotatable": true
-    },
-    {
-      "pid": 15,
-      "length_cm": 122,
-      "width_cm": 110,
-      "height_cm": 175,
-      "weight_kg": 1092,
+      "length_cm": 137,
+      "width_cm": 104,
+      "height_cm": 131,
+      "weight_kg": 256,
       "rotatable": false
     },
     {
+      "pid": 15,
+      "length_cm": 171,
+      "width_cm": 148,
+      "height_cm": 101,
+      "weight_kg": 1188,
+      "rotatable": true
+    },
+    {
       "pid": 16,
-      "length_cm": 120,
-      "width_cm": 99,
-      "height_cm": 87,
-      "weight_kg": 362,
+      "length_cm": 113,
+      "width_cm": 90,
+      "height_cm": 147,
+      "weight_kg": 523,
       "rotatable": true
     },
     {
       "pid": 17,
-      "length_cm": 96,
-      "width_cm": 163,
-      "height_cm": 86,
-      "weight_kg": 196,
+      "length_cm": 95,
+      "width_cm": 135,
+      "height_cm": 116,
+      "weight_kg": 216,
       "rotatable": true
     },
     {
       "pid": 18,
-      "length_cm": 150,
-      "width_cm": 155,
-      "height_cm": 163,
-      "weight_kg": 1495,
+      "length_cm": 102,
+      "width_cm": 76,
+      "height_cm": 93,
+      "weight_kg": 284,
       "rotatable": true
     },
     {
       "pid": 19,
-      "length_cm": 139,
-      "width_cm": 77,
-      "height_cm": 70,
-      "weight_kg": 537,
-      "rotatable": true
+      "length_cm": 141,
+      "width_cm": 78,
+      "height_cm": 127,
+      "weight_kg": 1000,
+      "rotatable": false
     },
     {
       "pid": 20,
-      "length_cm": 171,
-      "width_cm": 78,
-      "height_cm": 113,
-      "weight_kg": 123,
+      "length_cm": 115,
+      "width_cm": 85,
+      "height_cm": 89,
+      "weight_kg": 71,
       "rotatable": true
     }
   ]

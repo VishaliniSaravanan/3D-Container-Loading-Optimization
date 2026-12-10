@@ -5,11 +5,7 @@ Same rules as the Day 1 referee: axis-aligned boxes, integer centimetres,
 allowed orientations only, inside the container, no overlap, payload limit,
 and no vertical support rule. Maximises packed volume.
 
-The result is either proven optimal, or a best feasible layout plus a proven
-3D upper bound. Every layout is re-checked by the Day 1 referee before reporting.
-
-Run:  python day2_cpsat_reference.py                 (both datasets, 60 s each)
-      python day2_cpsat_reference.py --seconds 300
+Run:  python src/day2_cpsat_reference.py --seconds 60 --all
 """
 from __future__ import annotations
 
@@ -161,7 +157,7 @@ def main() -> None:
             "seconds",
         ])
         wr.writerows(rows)
-    print("\nwrote outputs/day2/cpsat/results_day2_cpsat.csv and {medium,large}/day2_cpsat_*.{html,png,json}")
+    print("\nwrote outputs/day2/cpsat/results_day2_cpsat.csv and per-dataset visuals")
 
 
 if __name__ == "__main__":

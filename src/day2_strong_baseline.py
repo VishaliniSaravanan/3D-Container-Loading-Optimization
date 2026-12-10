@@ -1,8 +1,8 @@
 """
 Day 2: classical baseline (candidate points, 4 orderings x 3 placement rules, random restarts).
 
-Run:  python day2_strong_baseline.py
-      python day2_strong_baseline.py --restarts 2000 --seed 42 --rule first_feasible
+Run:  python src/day2_strong_baseline.py --all
+      python src/day2_strong_baseline.py --restarts 2000 --seed 42 --rule first_feasible
 """
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import random
 import statistics
 from pathlib import Path
 
-from timing import StageTimer
 from day1_referee import (
     CONTAINER_CM,
     Package,
@@ -26,8 +25,9 @@ from day1_referee import (
     save_dataset,
     score,
 )
+from timing import StageTimer
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Placement rules (None takes first feasible in candidate order)
 RULES = {
@@ -49,9 +49,11 @@ ORDERS = {
 def _free(x: int, y: int, z: int, l: int, w: int, h: int, placed: list[Placement]) -> bool:
     """True if the box overlaps nothing already placed (strict inequalities)."""
     for q in placed:
-        if (x < q.x + q.l and q.x < x + l and
-                y < q.y + q.w and q.y < y + w and
-                z < q.z + q.h and q.z < z + h):
+        if (
+            x < q.x + q.l and q.x < x + l and
+            y < q.y + q.w and q.y < y + w and
+            z < q.z + q.h and q.z < z + h
+        ):
             return False
     return True
 
@@ -60,13 +62,12 @@ def candidate_points(
     placed: list[Placement],
     container: tuple[int, int, int] = CONTAINER_CM,
 ) -> list[tuple[int, int, int]]:
-    """Origin plus three points beside every placed box, deduplicated and sorted
-    by (z, y, x) so lower points come first."""
+    """Origin plus three points beside every placed box, deduplicated and sorted by (z, y, x)."""
     pts = {(0, 0, 0)}
     for q in placed:
-        pts.add((q.x + q.l, q.y, q.z))   # past the end in x
-        pts.add((q.x, q.y + q.w, q.z))   # past the end in y
-        pts.add((q.x, q.y, q.z + q.h))   # on top
+        pts.add((q.x + q.l, q.y, q.z))
+        pts.add((q.x, q.y + q.w, q.z))
+        pts.add((q.x, q.y, q.z + q.h))
     inside = [
         pt for pt in pts
         if pt[0] < container[0] and pt[1] < container[1] and pt[2] < container[2]
@@ -119,8 +120,7 @@ def greedy_pack(
 
 # Informational support check (not a referee violation)
 def unsupported(placements: list[Placement]) -> list[int]:
-    """pids of boxes with z > 0 whose base is not fully covered by the top faces
-    of boxes directly below. Assumes the layout is overlap free."""
+    """pids of boxes with z > 0 whose base is not fully covered by boxes directly below."""
     out = []
     for p in placements:
         if p.z == 0:
@@ -258,20 +258,22 @@ def make_large_dataset(
 
 
 def get_datasets(root: Path = BASE_DIR, use_suite: bool = False) -> dict:
-    if use_suite and (root / "datasets" / "small" / "packages.csv").exists():
+    """Load either the 4-tier datasets/ suite or default medium + large sets from datasets/."""
+    ds_root = root / "datasets"
+    if use_suite and (ds_root / "small" / "packages.csv").exists():
         return {
-            name: load_dataset(root / "datasets" / name)
+            name: load_dataset(ds_root / name)
             for name in ("small", "medium", "large", "large_weight_stress")
-            if (root / "datasets" / name / "packages.csv").exists()
+            if (ds_root / name / "packages.csv").exists()
         }
     out = {}
-    med = root / "data"
+    med = ds_root / "medium"
     if not (med / "packages.csv").exists():
         pk, pay = make_dataset(seed=42)
         save_dataset(pk, pay, folder=med)
     out["medium"] = load_dataset(med)
 
-    big = root / "data_large"
+    big = ds_root / "large"
     if not ((big / "packages.csv").exists() and (big / "container.json").exists()):
         pk, pay = make_large_dataset(seed=42)
         save_dataset(pk, pay, folder=big)
@@ -347,8 +349,8 @@ def main() -> None:
         rows.append([
             name, "restarts", rs["rule"], f"random x{rs['n']}", r["packed_count"],
             r["packed_volume_cm3"], round(r["utilisation_pct"], 3), rs["floating"],
-            round(rs["seconds"], 3), round(100 * rs['mean_vol'] / cvol, 3),
-            round(100 * rs['std_vol'] / cvol, 3), rs["seed"],
+            round(rs["seconds"], 3), round(100 * rs["mean_vol"] / cvol, 3),
+            round(100 * rs["std_vol"] / cvol, 3), rs["seed"],
             round(st["pack"], 3), round(st["validate"], 3),
         ])
 
@@ -373,7 +375,7 @@ def main() -> None:
             "mean_util_pct", "std_util_pct", "seed", "pack_seconds", "validate_seconds",
         ])
         wr.writerows(rows)
-    print("\nwrote outputs/day2/greedy/results_day2_strong.csv and {medium,large}/day2_restart_best_*.png/json")
+    print("\nwrote outputs/day2/greedy/results_day2_strong.csv and per-dataset restart outputs")
 
 
 if __name__ == "__main__":

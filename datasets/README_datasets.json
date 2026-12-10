@@ -1,6 +1,6 @@
 {
   "seed": 42,
   "note": "synthetic datasets; large_weight_stress shares box sizes with large but has per-box random densities; payload chosen by bisection",
-  "weight_stress_payload_kg": 3323,
-  "weight_stress_volume_weight_bound_pct": 72.42
+  "weight_stress_payload_kg": 3417,
+  "weight_stress_volume_weight_bound_pct": 73.35
 }

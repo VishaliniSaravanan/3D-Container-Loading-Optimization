@@ -1,7 +1,7 @@
 """
 Audit one or more dataset JSON files to check hardness and referee compatibility.
 
-Usage:  python audit_dataset.py datasets/*/dataset.json
+Usage:  python src/audit_dataset.py datasets/*/dataset.json
 """
 import glob
 import json

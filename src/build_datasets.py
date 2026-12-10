@@ -1,22 +1,20 @@
 """
 Builds datasets/ with four synthetic comparison problems (seed=42):
   small                 10 packages (115-130% container volume)
-  medium                12 packages copied from data/
-  large                 20 packages copied from data_large/
+  medium                12 packages (120-130% container volume)
+  large                 20 packages (70-180 cm, 110-130% container volume)
   large_weight_stress   large boxes with per-box densities and bisected payload (~72% bound)
 
-Run:  python build_datasets.py
+Run:  python src/build_datasets.py
 """
 from __future__ import annotations
 
 import json
 import math
 import random
-import shutil
-from pathlib import Path
 
-from day1_referee import CONTAINER_CM, Package, container_volume, load_dataset, save_dataset
-from day2_strong_baseline import BASE_DIR, volume_upper_bound
+from day1_referee import CONTAINER_CM, Package, container_volume, make_dataset, save_dataset
+from day2_strong_baseline import BASE_DIR, make_large_dataset, volume_upper_bound
 
 OUT = BASE_DIR / "datasets"
 SEED = 42
@@ -67,19 +65,16 @@ def main():
     small, pay_small = make_small_dataset()
     save_dataset(small, pay_small, folder=OUT / "small")
 
-    for name, src_name in (("medium", "data"), ("large", "data_large")):
-        src = BASE_DIR / src_name
-        if not (src / "dataset.json").exists():
-            raise SystemExit(f"missing {src}/dataset.json; run the Day 1 / Day 2 scripts first")
-        (OUT / name).mkdir(exist_ok=True)
-        for fname in ("packages.csv", "container.json", "dataset.json"):
-            shutil.copy(src / fname, OUT / name / fname)
+    medium, pay_medium = make_dataset(seed=SEED)
+    save_dataset(medium, pay_medium, folder=OUT / "medium")
 
-    large, container, _ = load_dataset(OUT / "large")
-    stress, pay_stress = make_weight_stress(large, container)
-    save_dataset(stress, pay_stress, container, folder=OUT / "large_weight_stress")
+    large, pay_large = make_large_dataset(seed=SEED)
+    save_dataset(large, pay_large, folder=OUT / "large")
 
-    cvol = container_volume(container)
+    stress, pay_stress = make_weight_stress(large, CONTAINER_CM)
+    save_dataset(stress, pay_stress, CONTAINER_CM, folder=OUT / "large_weight_stress")
+
+    cvol = container_volume(CONTAINER_CM)
     ub = volume_upper_bound(stress, cvol, pay_stress)
     meta = {
         "seed": SEED,

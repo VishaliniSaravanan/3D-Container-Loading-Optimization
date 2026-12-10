@@ -21,8 +21,8 @@ With r_k <= 1, any lam > 1 guarantees dropping one conflicting variable strictly
 Payload weight is priced linearly via mu when binding and enforced exactly in repair,
 avoiding dense slack-bit couplings.
 
-Run:  python day3_hybrid.py
-      python day3_hybrid.py --full-cpsat-seconds 30 --seeds 5 --sampler pimc
+Run:  python src/day3_hybrid.py
+      python src/day3_hybrid.py --full-cpsat-seconds 30 --seeds 5 --sampler pimc
 """
 from __future__ import annotations
 
