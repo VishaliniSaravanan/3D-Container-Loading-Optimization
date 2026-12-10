@@ -46,15 +46,15 @@ CP-SAT proved the true 3D optima for `small` (`58.48%`), `medium` (`68.15%`), an
 ## Day 3 — Sparse Hybrid Classical + QUBO Prototype
 
 - **What needed to be done:** Construct a reduced candidate-placement set, formulate a QUBO selection model with assignment and overlap conflict penalties, solve with simulated annealing (`dwave-samplers`), repair any raw violations back into validated layouts, and attribute gains against equal-time greedy restarts and exact candidate-set CP-SAT.
-- **What went wrong initially & how I fixed it:** My first QUBO prototype (`day3_qubo.py`) encoded payload weight quadratically with binary slack bits, creating an all-to-all dense graph whose squared kilogram terms dwarfed `[0, 1]` volume rewards (`96.31 s`–`212.92 s` runtimes, `0%` raw feasibility, worse than greedy everywhere). I replaced it with [day3_hybrid.py](day3_hybrid.py): mirror-reflected greedy candidates (`--cap 600`), sparse conflict-only couplings (`lam = 1.1`), an adaptive linear weight price `mu` triggered by `weight_is_binding()`, multi-seed SA (`reads=50, sweeps=1000`), and deterministic conflict-drop + weight-trim + greedy-backfill `repair()`.
-- **Results (`outputs/day3/results_day3_hybrid.csv`, `91 passed in 12.70s`):**
+- **What went wrong initially & how I fixed it:** My first QUBO prototype (`day3_qubo.py`) encoded payload weight quadratically with binary slack bits, creating an all-to-all dense graph whose squared kilogram terms dwarfed `[0, 1]` volume rewards (`96.31 s`–`212.92 s` runtimes, `0%` raw feasibility, worse than greedy everywhere). I replaced it with [day3_hybrid.py](day3_hybrid.py): mirror-reflected greedy candidates (`--cap 600`), sparse conflict-only couplings (`lam = 1.1`), an adaptive linear weight price `mu` triggered by `weight_is_binding()`, a modular `--sampler` interface (`sa`, `pimc` simulated quantum annealing, `tabu`, `steepest`, `random`, or any `dimod.Sampler`), and deterministic conflict-drop + weight-trim + greedy-backfill `repair()` logging raw violation breakdown (`raw_duplicates`, `raw_overlap_pairs`, `raw_overweight_runs`).
+- **Results (`outputs/day3/results_day3_hybrid.csv`, `sampler=sa`, `98 passed in 13.04s`):**
 
-| Dataset | Conflicts (`mu`) | Raw Valid | Hybrid Final | Cand CP-SAT Ceiling | Equal-Time Greedy | Full CP-SAT (`30 s`) | Wall (`s`) |
+| Dataset | Conflicts (`mu`) | Raw Valid (dup/ov/wt) | Hybrid Final | Cand CP-SAT (`20 s`) | Equal-Time Greedy | Full CP-SAT (`30 s`) | Wall (`s`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`small`** (`10` pkgs) | `122,937` (`0.0`) | `80%` | **`58.48%`** (`5/10`, `0` float) | `58.48% OPTIMAL` | `56.55%` (`178,248`) | `58.48% OPTIMAL` | `47.77` |
-| **`medium`** (`12` pkgs) | `93,857` (`0.0`) | `80%` | **`65.65%`** (`8/12`, `3` float) | `65.65% OPTIMAL` | `63.45%` (`76,947`) | `68.15% OPTIMAL` | `33.83` |
-| **`large`** (`20` pkgs) | `47,300` (`0.0`) | `80%` | **`63.45%`** (`14/20`, `6` float) | `67.45% FEASIBLE` | `66.57%` (`25,655`) | `75.13% FEASIBLE` | `21.03` |
-| **`large_weight_stress`** (`20` pkgs) | `58,672` (`1.0`) | `80%` | **`60.61%`** (`13/20`, `4` float) | `60.70% FEASIBLE` | `60.65%` (`57,538`) | `67.50% OPTIMAL` | `16.90` |
+| **`small`** (`10` pkgs) | `122,937` (`0.0`) | `80%` (`3/2/0`) | **`58.48%`** (`5/10`, `0` float) | `58.48% OPTIMAL` | `56.55%` (`340,168`) | `58.48% OPTIMAL` (`0.2 s`) | `58.88` |
+| **`medium`** (`12` pkgs) | `93,857` (`0.0`) | `80%` (`7/2/1`) | **`65.65%`** (`8/12`, `3` float) | `65.65% OPTIMAL` | `63.45%` (`103,665`) | `68.15% OPTIMAL` (`0.1 s`) | `27.38` |
+| **`large`** (`20` pkgs) | `47,300` (`0.0`) | `80%` (`8/4/0`) | **`63.45%`** (`14/20`, `6` float) | `66.79% FEASIBLE` | `66.57%` (`19,687`) | `75.13% FEASIBLE` (`30.0 s`) | `13.63` |
+| **`large_weight_stress`** (`20` pkgs) | `58,672` (`1.0`) | `80%` (`8/0/1`) | **`60.61%`** (`13/20`, `4` float) | `60.31% FEASIBLE` | `60.65%` (`55,550`) | `67.50% OPTIMAL` (`0.3 s`) | `13.74` |
 
 ![Day 3 hybrid QUBO on medium dataset](outputs/day3/medium/hybrid_medium.png)
 

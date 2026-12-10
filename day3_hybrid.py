@@ -6,7 +6,8 @@ Pipeline (each stage timed separately via StageTimer):
                   keep the best K layouts and their mirror images, and fill any
                   remaining cap with corner placements.
   2. qubo_build : one binary variable per candidate (package, orientation, x, y, z).
-  3. solver     : simulated annealing (dwave-samplers), one run per seed.
+  3. solver     : modular dimod QUBO sampler (default SimulatedAnnealingSampler;
+                  supports pimc, tabu, steepest, random, or any dimod.Sampler).
   4. repair     : decode, drop conflicts, trim weight, greedy backfill, validate.
   5. validate   : Day 1 referee checks final feasibility.
 
@@ -21,12 +22,13 @@ Payload weight is priced linearly via mu when binding and enforced exactly in re
 avoiding dense slack-bit couplings.
 
 Run:  python day3_hybrid.py
-      python day3_hybrid.py --full-cpsat-seconds 30 --seeds 5
+      python day3_hybrid.py --full-cpsat-seconds 30 --seeds 5 --sampler pimc
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import inspect
 import itertools
 import json
 import platform
@@ -65,6 +67,15 @@ from timing import StageTimer
 
 DATASETS = ["small", "medium", "large", "large_weight_stress"]
 
+SAMPLERS = {
+    "sa": "SimulatedAnnealingSampler",
+    "pimc": "PathIntegralAnnealingSampler",
+    "tabu": "TabuSampler",
+    "steepest": "SteepestDescentSampler",
+    "random": "RandomSampler",
+}
+SAMPLER_DEFAULTS = {"tabu": {"timeout": 50}}
+
 
 class Candidate(NamedTuple):
     pid: int
@@ -90,6 +101,16 @@ def _sampler():
     except ImportError:
         import neal
         return neal.SimulatedAnnealingSampler()
+
+
+def make_sampler(name: str = "sa"):
+    """Instantiate any bundled dwave-samplers backend by short name."""
+    if name not in SAMPLERS:
+        raise ValueError(f"unknown sampler {name!r}; choose from {sorted(SAMPLERS)}")
+    if name == "sa":
+        return _sampler()
+    import dwave.samplers as ds
+    return getattr(ds, SAMPLERS[name])()
 
 
 # Candidate generation
@@ -142,7 +163,7 @@ def generate_candidates(
                 best_vol[c] = max(best_vol.get(c, 0), vol)
     chosen = sorted(best_vol, key=lambda c: (-best_vol[c], c))[:cap]
 
-    # Fill any spare room under cap with corner placements round-robin across packages
+    # Fill spare room under cap with corner placements round-robin across packages
     n_extra = 0
     if extra_points and len(chosen) < cap:
         points = {(0, 0, 0)}
@@ -194,7 +215,7 @@ def conflict_pairs(cands: list[Candidate]) -> tuple[np.ndarray, np.ndarray]:
     return np.argwhere(np.triu(same, 1)), np.argwhere(np.triu(ov & ~same, 1))
 
 
-# QUBO formulation and simulated annealing
+# QUBO formulation and modular dimod sampler interface
 def build_qubo(
     cands: list[Candidate],
     packages: list[Package],
@@ -217,13 +238,25 @@ def build_qubo(
     return bqm, {"n_same_package_pairs": int(len(same)), "n_overlap_pairs": int(len(overlap))}
 
 
-def solve_qubo(bqm: dimod.BinaryQuadraticModel, seeds, reads: int = 50, sweeps: int = 1000):
-    """Sample the BQM with SimulatedAnnealingSampler once per seed."""
-    sampler = _sampler()
+def solve_qubo(
+    bqm: dimod.BinaryQuadraticModel,
+    seeds,
+    reads: int = 50,
+    sweeps: int = 1000,
+    sampler=None,
+    sampler_name: str = "sa",
+):
+    """Sample the BQM once per seed with any dimod sampler, passing only supported kwargs."""
+    sampler = sampler or make_sampler(sampler_name)
+    params = inspect.signature(sampler.sample).parameters
     runs = []
     for s in seeds:
+        kw = dict(SAMPLER_DEFAULTS.get(sampler_name, {}))
+        for key, val in (("num_reads", reads), ("num_sweeps", sweeps), ("seed", int(s))):
+            if key in params:
+                kw[key] = val
         t0 = time.perf_counter()
-        ss = sampler.sample(bqm, num_reads=reads, num_sweeps=sweeps, seed=int(s))
+        ss = sampler.sample(bqm, **kw)
         runs.append({
             "seed": int(s),
             "energy": float(ss.first.energy),
@@ -249,7 +282,7 @@ def repair(
     container: tuple[int, int, int] = CONTAINER_CM,
     payload: int | None = None,
 ) -> dict:
-    """Decode solver sample, remove conflicts/overweight boxes, greedy backfill, and validate."""
+    """Decode solver sample, drop conflicts/overweight boxes, greedy backfill, and validate."""
     by_id = {p.pid: p for p in packages}
     chosen = [k for k in range(len(cands)) if int(round(sample.get(k, 0))) == 1]
 
@@ -378,7 +411,7 @@ def run_dataset(
     payload: int | None,
     args,
 ) -> dict:
-    """Run candidates, sparse QUBO, SA, repair, referee validation, and attribution on one dataset."""
+    """Run candidates, sparse QUBO, sampler backend, repair, referee validation, and attribution."""
     t = StageTimer()
     binding = weight_is_binding(packages, container, payload)
     mu = args.mu if args.mu is not None else (1.0 if binding else 0.0)
@@ -389,7 +422,13 @@ def run_dataset(
     with t.stage("qubo_build"):
         bqm, qinfo = build_qubo(cands, packages, payload, args.lam, mu)
     with t.stage("solver"):
-        runs = solve_qubo(bqm, range(args.seeds), args.reads, args.sweeps)
+        runs = solve_qubo(
+            bqm,
+            range(args.seeds),
+            args.reads,
+            args.sweeps,
+            sampler_name=getattr(args, "sampler", "sa"),
+        )
     reps = []
     for r in runs:
         with t.stage("repair"):
@@ -418,6 +457,7 @@ def run_dataset(
                 "util": fr["utilisation_pct"],
                 "status": f["status"],
                 "bound": 100 * f["bound_cm3"] / cvol,
+                "seconds": f["seconds"],
             }
 
     best = max(reps, key=lambda r: (r["post"]["packed_volume_cm3"], r["post"]["packed_count"]))
@@ -433,6 +473,9 @@ def run_dataset(
         "best": best,
         "stages": stages,
         "raw_ok_rate": 100 * sum(r["raw_ok"] for r in reps) / len(reps),
+        "raw_dup": sum(r["raw_dup"] for r in reps),
+        "raw_overlap": sum(r["raw_overlap"] for r in reps),
+        "raw_overweight_runs": sum(1 for r in reps if r["raw_over_kg"] > 0),
         "pre": [r["pre"]["utilisation_pct"] for r in reps],
         "post": [r["post"]["utilisation_pct"] for r in reps],
         "exact_util": ex_util,
@@ -449,6 +492,12 @@ def main():
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--reads", type=int, default=50)
     ap.add_argument("--sweeps", type=int, default=1000)
+    ap.add_argument(
+        "--sampler",
+        default="sa",
+        choices=sorted(SAMPLERS),
+        help="QUBO backend: sa (default), pimc (simulated quantum annealing), tabu, steepest, random",
+    )
     ap.add_argument("--lam", type=float, default=1.1)
     ap.add_argument(
         "--mu",
@@ -479,7 +528,13 @@ def main():
             f"{R['qinfo']['n_overlap_pairs'] + R['qinfo']['n_same_package_pairs']} conflict couplings "
             f"| mu={R['mu']} (weight {'binds' if R['binding'] else 'does not bind'}) ==="
         )
-        print(f"  raw solver output valid before repair : {R['raw_ok_rate']:.0f}% of {args.seeds} runs")
+        fail_detail = (
+            ""
+            if R["raw_ok_rate"] == 100
+            else f"   (failures: {R['raw_dup']} duplicate package, {R['raw_overlap']} overlapping pairs, "
+            f"{R['raw_overweight_runs']} runs over the payload)"
+        )
+        print(f"  raw solver output valid before repair : {R['raw_ok_rate']:.0f}% of {args.seeds} runs{fail_detail}")
         print(f"  after conflict removal                : best {max(R['pre']):.2f}%  mean {statistics.mean(R['pre']):.2f}%")
         print(
             f"  after greedy backfill (final)         : best {max(R['post']):.2f}%  mean {statistics.mean(R['post']):.2f}%  "
@@ -492,7 +547,7 @@ def main():
         if R["full"]:
             print(
                 f"  full CP-SAT reference                 : {R['full']['util']:.2f}% ({R['full']['status']}), "
-                f"proven ceiling {R['full']['bound']:.2f}%"
+                f"proven ceiling {R['full']['bound']:.2f}%, solver time {R['full']['seconds']:.1f}s"
             )
         print(
             f"  time (s): wall {st['total_wall']:.2f} = candidates {st['candidates']:.2f} + qubo {st['qubo_build']:.2f} "
@@ -527,7 +582,8 @@ def main():
             name, len(packages), R["n_cands"], R["n_vars"],
             R["qinfo"]["n_same_package_pairs"], R["qinfo"]["n_overlap_pairs"],
             args.lam, R["mu"], args.reads, args.sweeps, args.seeds, args.seed,
-            round(R["raw_ok_rate"], 1),
+            getattr(args, "sampler", "sa"), round(R["raw_ok_rate"], 1), R["raw_dup"],
+            R["raw_overlap"], R["raw_overweight_runs"],
             round(statistics.mean(R["pre"]), 3), round(max(R["pre"]), 3),
             round(statistics.mean(R["post"]), 3), round(max(R["post"]), 3),
             round(statistics.pstdev(R["post"]), 3),
@@ -536,6 +592,7 @@ def main():
             round(R["greedy_util"], 3), R["greedy_iters"],
             round(R["full"]["util"], 3) if R["full"] else "",
             R["full"]["status"] if R["full"] else "",
+            round(R["full"]["seconds"], 3) if R["full"] else "",
             round(st["candidates"], 3), round(st["qubo_build"], 3), round(st["solver"], 3),
             round(st["repair"], 3), round(st["validate"], 3), round(st["total_wall"], 3),
             platform.python_version(), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
@@ -546,11 +603,12 @@ def main():
         w.writerow([
             "dataset", "n_packages", "n_candidates", "n_qubo_vars", "same_package_pairs",
             "overlap_pairs", "lambda", "mu", "reads", "sweeps", "seeds", "seed",
-            "raw_valid_pct", "mean_after_conflict_removal_pct", "best_after_conflict_removal_pct",
+            "sampler", "raw_valid_pct", "raw_duplicates", "raw_overlap_pairs",
+            "raw_overweight_runs", "mean_after_conflict_removal_pct", "best_after_conflict_removal_pct",
             "mean_final_pct", "best_final_pct", "std_final_pct", "packed", "floating_boxes",
             "exact_over_candidates_pct", "exact_status", "greedy_equal_time_pct", "greedy_restarts",
-            "full_cpsat_pct", "full_cpsat_status", "t_candidates", "t_qubo_build", "t_annealing",
-            "t_repair", "t_referee", "t_total_wall", "python_version", "timestamp_utc",
+            "full_cpsat_pct", "full_cpsat_status", "t_full_cpsat", "t_candidates", "t_qubo_build",
+            "t_annealing", "t_repair", "t_referee", "t_total_wall", "python_version", "timestamp_utc",
         ])
         w.writerows(rows)
     print(f"\nwrote {out / 'results_day3_hybrid.csv'} and per-dataset layouts and pictures")

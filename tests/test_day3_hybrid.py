@@ -1,4 +1,4 @@
-"""Tests for the sparse hybrid Day 3 QUBO prototype."""
+"""Tests for the sparse hybrid Day 3 QUBO prototype and modular sampler backends."""
 import itertools
 import random
 from types import SimpleNamespace
@@ -8,14 +8,17 @@ import pytest
 
 from day1_referee import CONTAINER_CM, Package, Placement, make_dataset, overlaps, score, validate
 from day3_hybrid import (
+    SAMPLERS,
     Candidate,
     build_qubo,
     conflict_pairs,
     exact_over_candidates,
     generate_candidates,
+    make_sampler,
     mirror_variants,
     repair,
     run_dataset,
+    solve_qubo,
     weight_is_binding,
 )
 
@@ -147,3 +150,28 @@ def test_end_to_end_small_run_is_valid_and_reproducible():
     assert score(r1["best"]["placed"], pk, CONTAINER_CM, payload)["valid"]
     assert r1["post"] == r2["post"]
     assert r1["exact_util"] >= max(r1["pre"]) - 1e-9
+
+
+@pytest.mark.parametrize("name", sorted(SAMPLERS))
+def test_every_backend_runs_and_its_output_repairs_to_a_valid_layout(name):
+    pk, payload = make_dataset(seed=42)
+    cands, _ = generate_candidates(pk, CONTAINER_CM, payload, top_k=4, n_random=50, cap=80)
+    bqm, _ = build_qubo(cands, pk, payload, 1.1, 0.0)
+    runs = solve_qubo(bqm, range(2), reads=3, sweeps=30, sampler_name=name)
+    assert len(runs) == 2 and all(len(r["sample"]) == len(cands) for r in runs)
+    for r in runs:
+        rep = repair(r["sample"], cands, pk, CONTAINER_CM, payload)
+        assert score(rep["placed"], pk, CONTAINER_CM, payload)["valid"]
+
+
+def test_any_dimod_sampler_object_can_be_passed_in():
+    pk, payload = make_dataset(seed=42)
+    cands, _ = generate_candidates(pk, CONTAINER_CM, payload, top_k=3, n_random=30, cap=40)
+    bqm, _ = build_qubo(cands, pk, payload, 1.1, 0.0)
+    runs = solve_qubo(bqm, range(1), reads=2, sweeps=10, sampler=dimod.RandomSampler())
+    assert len(runs) == 1
+
+
+def test_unknown_backend_name_is_rejected():
+    with pytest.raises(ValueError):
+        make_sampler("nope")

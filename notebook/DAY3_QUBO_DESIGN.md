@@ -20,11 +20,12 @@ The conflict set $\mathcal{C}$ includes every pair $(k, l)$ that shares a `pid` 
 ## Why Weight Is Not Encoded as a Quadratic Inequality
 Encoding $\sum w_k x_k \le P$ exactly inside a QUBO requires binary slack bits and a penalty squared over kilogram weights, generating coefficients orders of magnitude larger than $[0, 1]$ rewards and creating an all-to-all dense coupling graph across every pair of variables. In my earlier dense trial (`day3_qubo.py`), that caused annealing runs up to `212.9 s` per dataset with `0%` raw feasibility. Dropping slack bits keeps the QUBO sparse (couplings exist only along $\mathcal{C}$), while repair enforces the exact kilogram limit.
 
-## Repair and Attribution (Classical Stage)
-1. Decode the lowest-energy simulated annealing sample.
-2. Greedily retain non-conflicting boxes sorted by decreasing volume.
-3. Trim lowest volume-per-kg boxes until total weight fits within `payload`.
-4. Backfill remaining unplaced packages using `greedy_pack(..., preplaced=...)`.
-5. Validate with `score()` from the Day 1 referee as the sole feasibility authority.
+## Repair, Modular Samplers & Attribution (Classical Stage)
+1. **Modular QUBO Solver Interface (`make_sampler`, `solve_qubo`):** `solve_qubo()` accepts `--sampler` (`sa` default for `SimulatedAnnealingSampler`, `pimc` for `PathIntegralAnnealingSampler` simulated quantum annealing, `tabu` with `50 ms` timeout, `steepest`, `random`) or any custom `dimod.Sampler` object by inspecting `sampler.sample` parameters dynamically.
+2. Decode the lowest-energy sample and record raw constraint violations (`raw_duplicates`, `raw_overlap_pairs`, `raw_overweight_runs`, `raw_valid_pct`).
+3. Greedily retain non-conflicting boxes sorted by decreasing volume.
+4. Trim lowest volume-per-kg boxes until total weight fits within `payload`.
+5. Backfill remaining unplaced packages using `greedy_pack(..., preplaced=...)`.
+6. Validate with `score()` from the Day 1 referee as the sole feasibility authority.
 
-Each run compares the QUBO output against the exact CP-SAT optimum over the identical candidate set (`exact_over_candidates`), an equal wall-clock greedy restart budget (`greedy_equal_time`), and optionally the full 3D CP-SAT reference.
+Each run compares the QUBO output against the exact CP-SAT optimum over the identical candidate set (`exact_over_candidates`), an equal wall-clock greedy restart budget (`greedy_equal_time`), and optionally the full 3D CP-SAT reference (`t_full_cpsat` recorded alongside status and bound).
