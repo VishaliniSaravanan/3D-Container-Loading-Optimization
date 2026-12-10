@@ -1,15 +1,16 @@
 # 3D Container Loading: Classical vs Hybrid QUBO (research prototype)
 
-Status: **Day 2 of 5** (Day 1 referee + Day 2 classical baseline, CP-SAT 3D reference, interactive 3D visuals). Not a certified loading system.
+Status: **Day 3 of 5** (Day 1 referee + Day 2 classical & CP-SAT benchmarks + Day 3 sparse hybrid QUBO prototype). Not a certified loading system.
 
 ## Run
 ```bash
-pip install numpy matplotlib plotly ortools pytest
+pip install -r requirements.txt
 python day1_referee.py
 python build_datasets.py
 python audit_dataset.py datasets/*/dataset.json
 python day2_strong_baseline.py --all
 python day2_cpsat_reference.py --seconds 60 --all
+python day3_hybrid.py --full-cpsat-seconds 30
 python visualize_3d.py --all
 pytest -q
 ```
@@ -42,15 +43,32 @@ CP-SAT proved the true 3D optima for `small` (`58.48%`), `medium` (`68.15%`), an
 
 ![Day 2 best baseline on medium dataset](outputs/day2/greedy/medium/day2_best_medium_front_iso.png)
 
+## Day 3 — Sparse Hybrid Classical + QUBO Prototype
+
+- **What needed to be done:** Construct a reduced candidate-placement set, formulate a QUBO selection model with assignment and overlap conflict penalties, solve with simulated annealing (`dwave-samplers`), repair any raw violations back into validated layouts, and attribute gains against equal-time greedy restarts and exact candidate-set CP-SAT.
+- **What went wrong initially & how I fixed it:** My first QUBO prototype (`day3_qubo.py`) encoded payload weight quadratically with binary slack bits, creating an all-to-all dense graph whose squared kilogram terms dwarfed `[0, 1]` volume rewards (`96.31 s`–`212.92 s` runtimes, `0%` raw feasibility, worse than greedy everywhere). I replaced it with [day3_hybrid.py](day3_hybrid.py): mirror-reflected greedy candidates (`--cap 600`), sparse conflict-only couplings (`lam = 1.1`), an adaptive linear weight price `mu` triggered by `weight_is_binding()`, multi-seed SA (`reads=50, sweeps=1000`), and deterministic conflict-drop + weight-trim + greedy-backfill `repair()`.
+- **Results (`outputs/day3/results_day3_hybrid.csv`, `91 passed in 12.70s`):**
+
+| Dataset | Conflicts (`mu`) | Raw Valid | Hybrid Final | Cand CP-SAT Ceiling | Equal-Time Greedy | Full CP-SAT (`30 s`) | Wall (`s`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`small`** (`10` pkgs) | `122,937` (`0.0`) | `80%` | **`58.48%`** (`5/10`, `0` float) | `58.48% OPTIMAL` | `56.55%` (`178,248`) | `58.48% OPTIMAL` | `47.77` |
+| **`medium`** (`12` pkgs) | `93,857` (`0.0`) | `80%` | **`65.65%`** (`8/12`, `3` float) | `65.65% OPTIMAL` | `63.45%` (`76,947`) | `68.15% OPTIMAL` | `33.83` |
+| **`large`** (`20` pkgs) | `47,300` (`0.0`) | `80%` | **`63.45%`** (`14/20`, `6` float) | `67.45% FEASIBLE` | `66.57%` (`25,655`) | `75.13% FEASIBLE` | `21.03` |
+| **`large_weight_stress`** (`20` pkgs) | `58,672` (`1.0`) | `80%` | **`60.61%`** (`13/20`, `4` float) | `60.70% FEASIBLE` | `60.65%` (`57,538`) | `67.50% OPTIMAL` | `16.90` |
+
+![Day 3 hybrid QUBO on medium dataset](outputs/day3/medium/hybrid_medium.png)
+
 ## Project structure
 
 ```text
 Container_Optimization/
 ├── README.md                  # Overview, Day 1/2 results & run commands
+├── requirements.txt           # Python dependencies (including dimod & dwave-samplers)
 ├── DECISIONS.md               # Modelling choices, rationale & costs
 ├── day1_referee.py            # Data model, validator, voxel cross-checker
 ├── day2_strong_baseline.py    # Candidate points, 4x3 greedy rules, 2000 restarts, DFS bound
 ├── day2_cpsat_reference.py    # OR-Tools CP-SAT exact/bounded 3D reference
+├── day3_hybrid.py             # Hybrid QUBO (mirror candidates, sparse BQM, SA, repair, attribution)
 ├── timing.py                  # StageTimer (pack / validate / wall-clock split)
 ├── build_datasets.py          # Builds 4-tier datasets/ (small, medium, large, weight stress)
 ├── audit_dataset.py           # Dataset hardness & referee compatibility audit
@@ -59,13 +77,15 @@ Container_Optimization/
 ├── data_large/                # Large dataset (20 packages, 70-180 cm)
 ├── datasets/                  # 4-tier comparison suite (small, medium, large, large_weight_stress)
 ├── tests/                     # Pytest suites
+├── notebook/                  # Day 1, Day 2, and Day 3 engineering notes + QUBO design
 ├── docs/                      # Daily reports
-├── logs/                      # Detailed daily logs (DAY1_LOG.md, DAY2_LOG.md)
+├── logs/                      # Detailed daily logs (DAY1_LOG.md, DAY2_LOG.md, DAY3_LOG.md)
 └── outputs/
     ├── day1/                  # eyeball.png (coordinate & flush-face sanity check)
-    └── day2/
-        ├── greedy/            # results_day2_strong.csv + small/, medium/, large/, large_weight_stress/
-        └── cpsat/             # results_day2_cpsat.csv  + small/, medium/, large/, large_weight_stress/
+    ├── day2/
+    │   ├── greedy/            # results_day2_strong.csv + small/, medium/, large/, large_weight_stress/
+    │   └── cpsat/             # results_day2_cpsat.csv  + small/, medium/, large/, large_weight_stress/
+    └── day3/                  # results_day3_hybrid.csv + per-dataset JSON, PNG, and HTML layouts
 ```
 
 ## Known limitations

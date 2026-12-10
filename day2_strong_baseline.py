@@ -79,14 +79,18 @@ def greedy_pack(
     container: tuple[int, int, int] = CONTAINER_CM,
     payload_kg: int | None = None,
     rule: str = "first_feasible",
+    preplaced: list[Placement] | None = None,
+    preplaced_weight: int = 0,
 ) -> list[Placement]:
-    """Place packages in the given order. A package that cannot be placed is
-    skipped and the loop continues with the next one."""
+    """Place packages in the given order, optionally starting from preplaced boxes."""
     keyfn = RULES[rule]
-    placed: list[Placement] = []
-    weight = 0
+    placed: list[Placement] = list(preplaced) if preplaced else []
+    seen_pids = {p.pid for p in placed}
+    weight = preplaced_weight
     C0, C1, C2 = container
     for pkg in order:
+        if pkg.pid in seen_pids:
+            continue
         if payload_kg is not None and weight + pkg.weight_kg > payload_kg:
             continue
         best, best_key = None, None
@@ -108,6 +112,7 @@ def greedy_pack(
                 break
         if best is not None:
             placed.append(best)
+            seen_pids.add(pkg.pid)
             weight += pkg.weight_kg
     return placed
 
