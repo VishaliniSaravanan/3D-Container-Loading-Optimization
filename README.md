@@ -1,6 +1,6 @@
 # Hybrid 3D Container Loading: Classical Baseline vs. QUBO Search (5-Day Prototype)
 
-**Status: Complete (Days 1–5)** — All brief deliverables (**D1–D7**) implemented, benchmarked, and verified (`93 passed in 7.91s`, `0` final referee violations). Research prototype, not a certified cargo-loading system; all `dwave-samplers` backends run classically with no quantum hardware required and no claim of quantum advantage.
+**Status: Complete (Days 1–5)** — End-to-end 3D container-loading prototype comparing classical heuristics, OR-Tools CP-SAT, and hybrid QUBO solvers across 4 oversubscribed datasets (`93 passed in 7.91s`, `0` final referee violations). Research prototype only, not a certified cargo-loading system; all `dwave-samplers` backends run classically with no quantum hardware required and no claim of quantum advantage.
 
 ## Setup
 ```powershell
@@ -87,11 +87,11 @@ A layout is valid only with zero violations (`validate()` in [src/day1_referee.p
 ![Method comparison across all four datasets](outputs/day4/comparison_bar.png)
 ![Equal wall-clock sampler comparison](outputs/day4/samplers.png)
 
-## Day 5 — Technical Report, Traceability & Live Demo
-- **What needed to be done:** Consolidate all findings and limitations into a concise `4–6` page technical report (**D5**), verify end-to-end brief coverage (**D1–D7**), and prepare a `5–10` minute demonstration walkthrough (**D6**).
-- **What I did:** Wrote the complete measured technical report and `~8`-minute live demo script in [docs/DAY5_REPORT.md](docs/DAY5_REPORT.md), verified every objective and acceptance criterion in [docs/BRIEF_TRACEABILITY.md](docs/BRIEF_TRACEABILITY.md), and recorded Day 5 completion in [logs/DAY5_LOG.md](logs/DAY5_LOG.md).
+## Day 5 — Technical Report, Verification Matrix & Live Demo
+- **What needed to be done:** Consolidate all findings, limitations, and operational recommendations into a concise technical report, verify end-to-end acceptance coverage, and prepare an `8`-minute demonstration walkthrough.
+- **What I did:** Authored the full quantitative technical report and demo walkthrough in [docs/DAY5_REPORT.md](docs/DAY5_REPORT.md), documented full requirement-to-test traceability in [docs/BRIEF_TRACEABILITY.md](docs/BRIEF_TRACEABILITY.md), and logged final consolidation in [logs/DAY5_LOG.md](logs/DAY5_LOG.md).
 
-## Final Project Outcome (Brief Section 10)
+## Final Project Outcome
 1. **Working Proof of Concept:** Modular Python codebase (`src/`), 4-tier synthetic benchmark suite (`datasets/`), interactive 3D visualizations + side-by-side HTML dashboards (`outputs/day4/dashboard_*.html`), and `93` passing automated tests.
 2. **Validated 3D Packing Result:** Every reported layout across all baselines, samplers, and hybrid configurations passes `day1_referee.validate()` with **`0` boundary, orientation, overlap, or payload violations**.
 3. **Honest Quantitative Baseline Comparison:** Under equal per-run wall-clock budgets across `5` fixed seeds, exact OR-Tools **CP-SAT** achieves the highest density (`58.48%` small, `68.15%` medium, `68.68%` stress proven optimal in `< 1 s`; `81.19%` on `large`), default **`sa` Hybrid QUBO** matches proven pool optima on `small`/`medium` (`58.48%`/`65.65%`) via mirror recombination while trailing greedy on 20-package tiers (`66.97%` vs `69.71%` on `large`), and **`TabuSampler`** outperforms both `sa`, `pimc`, and equal-time greedy means on all 4 tiers (`57.71%`–`72.65%` in `5 s`).
@@ -106,7 +106,7 @@ A layout is valid only with zero violations (`validate()` in [src/day1_referee.p
 ## Project Structure
 ```text
 Container_Optimization/
-├── README.md                  # Chronological Day 1-5 results, Final Outcome & reproduction guide (D7)
+├── README.md                  # Chronological Day 1-5 results, Final Outcome & reproduction guide
 ├── requirements.txt           # Python dependencies
 ├── DECISIONS.md               # Design choices, proofs & trade-offs
 ├── src/
@@ -118,16 +118,16 @@ Container_Optimization/
 │   ├── timing.py              # StageTimer stage breakdown
 │   ├── build_datasets.py      # Generates 4-tier datasets/ suite
 │   ├── audit_dataset.py       # Dataset hardness & type audit
-│   └── visualize_3d.py        # Offline Plotly HTML (D6) + multi-angle PNGs (D5)
-├── datasets/                  # 4-tier benchmark suite (small, medium, large, large_weight_stress) (D2)
+│   └── visualize_3d.py        # Offline Plotly HTML & multi-angle PNGs
+├── datasets/                  # 4-tier benchmark suite (small, medium, large, large_weight_stress)
 ├── tests/                     # Pytest suites (93 passed)
-├── docs/                      # Formal Day 1-4 reports, BRIEF_TRACEABILITY.md & final DAY5_REPORT.md (D5)
+├── docs/                      # Formal Day 1-4 reports, verification checklist & final DAY5_REPORT.md
 ├── logs/                      # Chronological daily logs (DAY1_LOG.md through DAY5_LOG.md)
 └── outputs/
     ├── day1/                  # eyeball.png
     ├── day2/                  # Greedy & CP-SAT CSVs, JSONs, PNGs, HTMLs
     ├── day3/                  # results_day3_hybrid.csv, results_day3_runs.csv, per-dataset layouts
-    └── day4/                  # comparison_table.(csv|md), kpis.csv, samplers.(csv|png), sweeps, dashboards (D3/D4/D6)
+    └── day4/                  # comparison_table.(csv|md), kpis.csv, samplers.(csv|png), sweeps, dashboards
 ```
 
 ## Known Limitations
