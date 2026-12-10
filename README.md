@@ -1,90 +1,91 @@
-# 3D Container Loading: Classical vs Hybrid QUBO (research prototype)
+# Hybrid 3D Container Loading: Classical Baseline vs. QUBO Search (5-Day Prototype)
 
-Status: **Day 3 of 5** (Day 1 referee + Day 2 classical & CP-SAT benchmarks + Day 3 sparse hybrid QUBO prototype). Not a certified loading system.
+**Status: Complete (Days 1–5)** — All brief deliverables (**D1–D7**) implemented, executed, and verified (`93 passed in 7.91s`, `0` final violations across all runs). Research prototype, not a certified cargo-loading system; all `dwave-samplers` backends run classically with no hardware dependency or claim of quantum advantage.
 
-## Run
-```bash
+## Setup
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python src/day1_referee.py
+pytest -q
 python src/build_datasets.py
+```
+
+## Reproduce Everything (Seed 42; Stochastic Seeds 0–4)
+```powershell
+python src/day1_referee.py
 python src/audit_dataset.py datasets/*/dataset.json
 python src/day2_strong_baseline.py --all
 python src/day2_cpsat_reference.py --seconds 60 --all
 python src/day3_hybrid.py --full-cpsat-seconds 30
-python src/visualize_3d.py --all
+python src/day4_experiments.py compare
+python src/day4_experiments.py sweep
+python src/day4_experiments.py samplers
+python src/day4_experiments.py ablation
+python src/day4_experiments.py support
+python src/day4_experiments.py dashboard
 pytest -q
 ```
+`python src/day4_experiments.py all --quick` runs tiny smoke-test settings only (not for final reports). Equal-time greedy restart counts vary by CPU speed while random seeds remain fixed.
 
-## Scoring rule
-A solution is valid only with zero violations. Among valid solutions the score is `packed volume / container volume`, tie-breaking on number of packages packed.
+## Scoring Rule
+A solution is valid only with zero violations (`validate()` in [src/day1_referee.py](src/day1_referee.py)). Valid layouts rank by `(packed_volume_cm3, packed_count)`.
 
-## Day 1 — Referee, Data Model & Medium Dataset
+## Summary of Measured Results (Days 1–5)
 
-- **What needed to be done:** Define the `5.90 m × 2.35 m × 2.39 m` test container and an oversubscribed package dataset, build the integer-cm data model and feasibility checks (orientation, boundary, non-overlap, payload), and agree on the scoring rule.
-- **What I did:** Built the immutable `Package` and `Placement` models, strict-inequality interval validator (`validate`, `score`, `better`) with runtime guards rejecting `float`, `NaN`, `bool`, and zero/negative sizes while accepting `numpy` integers, an independent $1\text{ cm}^3$ voxel cross-checker, a deterministic `12`-package dataset (`seed=42`, `128.83%` volume, `8,600 kg` payload), and a 3D `draw()` visualizer (fixing a Matplotlib `3.10.6` `Poly3DCollection` crash).
-- **Results:** `8/8` hand-written geometry cases passed, `8,000` randomized cross-checks (`5,000` in `__main__` + `3,000` in tests) matched cell-for-cell with zero disagreements, and all adversarial referee probes passed.
+### Main Method Comparison (`outputs/day4/comparison_table.csv`)
+| Dataset | FFD (`1` run) | Greedy Restarts (`5` seeds, equal time) | Hybrid QUBO `sa` (`5` seeds) | Pool CP-SAT | Full 3D CP-SAT |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`small`** (`10` pkgs, `7,752 kg`) | `50.63%` (`3/10`) | `56.55%` (`32,976` iters) | `56.63% ± 1.98` / **`58.48%`** (`5/10`) | `58.48% OPTIMAL` | **`58.48% OPTIMAL`** (`0.21 s`) |
+| **`medium`** (`12` pkgs, `8,600 kg`) | `57.41%` (`6/12`) | `63.45%` (`16,963` iters) | `63.88% ± 2.31` / **`65.65%`** (`8/12`) | `65.65% OPTIMAL` | **`68.15% OPTIMAL`** (`0.12 s`) |
+| **`large`** (`20` pkgs, `9,009 kg`) | `62.72%` (`9/20`) | `69.71% ± 1.34` / **`72.00%`** (`5,486` iters) | `66.97% ± 4.85` / `70.27%` (`14/20`) | `71.81% FEASIBLE` (`79.14%` bd) | **`81.19% FEASIBLE`** (`91.54%` bd) |
+| **`large_weight_stress`** (`20` pkgs, `3,417 kg`) | `40.96%` (`4/20`) | **`62.56% ± 0.80`** / `63.50%` (`13,299` iters) | `59.74% ± 5.39` / `63.05%` (`10/20`) | `65.66% FEASIBLE` (`71.33%` bd) | **`68.68% OPTIMAL`** (`0.94 s`) |
 
-![Day 1 coordinate and flush-face check](outputs/day1/eyeball.png)
+![Method comparison across all four datasets](outputs/day4/comparison_bar.png)
 
-## Day 2 — Classical Baseline, CP-SAT Reference & 3D Visualisation
+### Key Findings (Full Details in [docs/DAY5_REPORT.md](docs/DAY5_REPORT.md))
+- **Exact 3D CP-SAT leads overall:** Solves `small` (`58.48%`), `medium` (`68.15%`), and `large_weight_stress` (`68.68%`) to proven optimality in `< 1 s`, though unconstrained placement stacks floating boxes (`kpis.csv`).
+- **Default `sa` vs. `TabuSampler` (`outputs/day4/samplers.csv`, `5.0 s`/rep × `5` reps):** While default `sa` beats greedy on `small`/`medium` (`58.48%`/`65.65%`) and trails on `large`/`stress` (`66.97%` vs `69.71%`, `59.74%` vs `62.56%`), **`TabuSampler`** beats both `sa`, `pimc`, and greedy means on **all 4 sets** (`57.71%`, `65.65%`, **`72.65%`**, **`64.33%`**).
+- **Sparse `price` beats quadratic `slack` bits:** Both $\lambda_{\text{assign}}$ and $\lambda_{\text{overlap}}$ fail at $\le 0.8$ (`0%` raw valid), and slack-bit weight constraints reached only `0%–33.3%` raw feasibility (`17.8–25.4 s`).
+- **Safety cost (`outputs/day4/support_cost.csv`):** Requiring `100%` vertical base support (`min_support=1.0`) removes all floating boxes at `0` cost on `small`/`medium` greedy, `6.16` pts (`large`), and `3.24` pts (`stress`).
 
-- **What needed to be done:** Build a classical baseline using candidate points (`(0, 0, 0)` plus 3 adjacent points per placed box, sorted `(z, y, x)`), add a `20`-package large dataset (`70–180 cm`, `110–130%` volume), benchmark placement rules with validated metrics and timing, compute a geometry-free upper bound, and produce 3D visuals.
-- **What I did:** Implemented a greedy packer across 4 package orderings (`volume`, `longest_edge`, `weight`, `footprint`) × 3 placement rules (`first_feasible`, `lowest_z_then_x`, `tight_far_wall`) plus 2,000 random-order restarts, `StageTimer` splitting solver/packing time from referee validation and wall-clock time, an `O(n)`-memory DFS upper bound, an `unsupported()` overhang check, an OR-Tools CP-SAT 3D reference solver (`60 s` budget), a 4-tier `datasets/` suite (`small`, `medium`, `large`, `large_weight_stress`) + dataset audit script, and a 3D exporter generating offline interactive Plotly HTMLs and 2-panel (3D + top-down floor plan) static PNGs.
-- **Results (4-tier classical benchmarks):**
+![Equal wall-clock sampler comparison](outputs/day4/samplers.png)
 
-| Dataset | Single-Pass Best | Restarts (`×2000`, `StageTimer`) | CP-SAT (`60 s`) | 1D Bound |
-| :--- | :--- | :--- | :--- | :--- |
-| **`small`** (`10` pkgs) | `50.63%` (`3/10`, `0.2 ms`) | **`56.55%`** (`4/10`, `0.38 s` wall / `0.25 s` pack, `0` float) | **`58.48%` OPTIMAL** (`5/10`, `0.22 s`, `0` float) | `99.95%` |
-| **`medium`** (`12` pkgs) | `57.41%` (`6/12`, `0.3 ms`) | **`63.45%`** (`7/12`, `0.68 s` wall / `0.44 s` pack, `1` float) | **`68.15%` OPTIMAL** (`8/12`, `0.08 s`, `3` float) | `99.95%` |
-| **`large`** (`20` pkgs) | `61.46%` (`11/20`, `1.1 ms`) | **`63.83%`** (`14/20`, `3.16 s` wall / `2.26 s` pack, `3` float) | **`75.16%` FEASIBLE** (`15/20`, `84.84%` bound, `60.1 s`, `5` float) | `100.00%` |
-| **`large_weight_stress`** (`20` pkgs) | `53.26%` (`7/20`, `0.3 ms`) | **`57.53%`** (`11/20`, `1.09 s` wall / `0.56 s` pack, `2` float) | **`67.50%` OPTIMAL** (`12/20`, `0.39 s`, `5` float) | `72.42%` |
+## Fairness Rules Used in Every Comparison
+- Identical datasets, container bounds, payload limits, and Day 1 referee validation.
+- At least `5` seeds (`0–4`) per stochastic method, recording mean, best, std, and one CSV row per run.
+- Equal wall-clock budget: each greedy restart seed runs for the mean wall-clock duration of **one** hybrid run (`candidates + qubo_build + 1 anneal + repair + referee`).
+- Candidate-pool CP-SAT is reported as a ceiling only when `status == OPTIMAL`.
 
-CP-SAT proved the true 3D optima for `small` (`58.48%`), `medium` (`68.15%`), and `large_weight_stress` (`67.50%`), showing my restarts baseline is within `1.9–4.7` points on geometry-bound sets while `large_weight_stress` leaves a `9.97`-point gap for Day 3 QUBO to target. Interactive HTML demos: `outputs/day2/greedy/<dataset>/day2_best_<dataset>.html`.
-
-![Day 2 best baseline on medium dataset](outputs/day2/greedy/medium/day2_best_medium_front_iso.png)
-
-## Day 3 — Sparse Hybrid Classical + QUBO Prototype
-
-- **What needed to be done:** Construct a reduced candidate-placement set, formulate a QUBO selection model with assignment and overlap conflict penalties, solve with simulated annealing (`dwave-samplers`), repair any raw violations back into validated layouts, and attribute gains against equal-time greedy restarts and exact candidate-set CP-SAT.
-- **What went wrong initially & how I fixed it:** My first QUBO prototype (`day3_qubo.py`) encoded payload weight quadratically with binary slack bits, creating an all-to-all dense graph whose squared kilogram terms dwarfed `[0, 1]` volume rewards (`96.31 s`–`212.92 s` runtimes, `0%` raw feasibility, worse than greedy everywhere). I replaced it with [src/day3_hybrid.py](src/day3_hybrid.py): mirror-reflected greedy candidates (`--cap 600`), sparse conflict-only couplings (`lam = 1.1`), an adaptive linear weight price `mu` triggered by `weight_is_binding()`, a modular `--sampler` interface (`sa`, `pimc` simulated quantum annealing, `tabu`, `steepest`, `random`, or any `dimod.Sampler`), and deterministic conflict-drop + weight-trim + greedy-backfill `repair()` logging raw violation breakdown (`raw_duplicates`, `raw_overlap_pairs`, `raw_overweight_runs`).
-- **Results (`outputs/day3/results_day3_hybrid.csv`, `sampler=sa`, `98 passed in 13.04s`):**
-
-| Dataset | Conflicts (`mu`) | Raw Valid (dup/ov/wt) | Hybrid Final | Cand CP-SAT (`20 s`) | Equal-Time Greedy | Full CP-SAT (`30 s`) | Wall (`s`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`small`** (`10` pkgs) | `122,937` (`0.0`) | `80%` (`3/2/0`) | **`58.48%`** (`5/10`, `0` float) | `58.48% OPTIMAL` | `56.55%` (`340,168`) | `58.48% OPTIMAL` (`0.2 s`) | `58.88` |
-| **`medium`** (`12` pkgs) | `93,857` (`0.0`) | `80%` (`7/2/1`) | **`65.65%`** (`8/12`, `3` float) | `65.65% OPTIMAL` | `63.45%` (`103,665`) | `68.15% OPTIMAL` (`0.1 s`) | `27.38` |
-| **`large`** (`20` pkgs) | `47,300` (`0.0`) | `80%` (`8/4/0`) | **`63.45%`** (`14/20`, `6` float) | `66.79% FEASIBLE` | `66.57%` (`19,687`) | `75.13% FEASIBLE` (`30.0 s`) | `13.63` |
-| **`large_weight_stress`** (`20` pkgs) | `58,672` (`1.0`) | `80%` (`8/0/1`) | **`60.61%`** (`13/20`, `4` float) | `60.31% FEASIBLE` | `60.65%` (`55,550`) | `67.50% OPTIMAL` (`0.3 s`) | `13.74` |
-
-![Day 3 hybrid QUBO on medium dataset](outputs/day3/medium/hybrid_medium.png)
-
-## Project structure
-
+## Project Structure
 ```text
 Container_Optimization/
-├── README.md                  # Overview, Day 1-3 results & run instructions
-├── requirements.txt           # Python dependencies (including dimod & dwave-samplers)
-├── DECISIONS.md               # Modelling choices, rationale & costs
+├── README.md                  # Overview, verified Day 1-5 summary & reproduction commands (D7)
+├── requirements.txt           # Python dependencies
+├── DECISIONS.md               # Design choices, mathematical proofs & trade-offs
 ├── src/
-│   ├── day1_referee.py        # Data model, validator, voxel cross-checker
-│   ├── day2_strong_baseline.py# Candidate points, 4x3 greedy rules, 2000 restarts, DFS bound
+│   ├── day1_referee.py        # Data model, integer-cm validator, voxel cross-checker
+│   ├── day2_strong_baseline.py# Candidate points, greedy heuristics, min_support, DFS bound
 │   ├── day2_cpsat_reference.py# OR-Tools CP-SAT exact/bounded 3D reference
-│   ├── day3_hybrid.py         # Hybrid QUBO (mirror candidates, sparse BQM, modular samplers, repair)
-│   ├── timing.py              # StageTimer (pack / validate / wall-clock split)
-│   ├── build_datasets.py      # Builds 4-tier datasets/ (small, medium, large, weight stress)
-│   ├── audit_dataset.py       # Dataset hardness & referee compatibility audit
-│   └── visualize_3d.py        # Offline Plotly HTML (D6) + 3-angle PNGs (D5)
-├── datasets/                  # 4-tier benchmark suite (small, medium, large, large_weight_stress)
-├── tests/                     # Pytest suites (imports src/ via conftest.py)
-├── docs/                      # Formal daily reports (DAY1_REPORT.md, DAY2_REPORT.md, DAY3_REPORT.md)
-├── logs/                      # Chronological daily logs (DAY1_LOG.md, DAY2_LOG.md, DAY3_LOG.md)
+│   ├── day3_hybrid.py         # Hybrid QUBO (mirrors, split penalties, slack/price, modular samplers, repair)
+│   ├── day4_experiments.py    # Compare, sweeps, samplers, ablation, support cost, 3D dashboards
+│   ├── timing.py              # StageTimer stage breakdown
+│   ├── build_datasets.py      # Generates 4-tier datasets/ suite
+│   ├── audit_dataset.py       # Dataset hardness & type audit
+│   └── visualize_3d.py        # Offline Plotly HTML (D6) + multi-angle PNGs (D5)
+├── datasets/                  # 4-tier benchmark suite (small, medium, large, large_weight_stress) (D2)
+├── tests/                     # Pytest suites (93 passed)
+├── docs/                      # Formal daily reports, BRIEF_TRACEABILITY.md & final DAY5_REPORT.md (D5)
+├── logs/                      # Chronological daily logs (DAY1_LOG.md through DAY5_LOG.md)
 └── outputs/
-    ├── day1/                  # eyeball.png (coordinate & flush-face sanity check)
-    ├── day2/
-    │   ├── greedy/            # results_day2_strong.csv + small/, medium/, large/, large_weight_stress/
-    │   └── cpsat/             # results_day2_cpsat.csv  + small/, medium/, large/, large_weight_stress/
-    └── day3/                  # results_day3_hybrid.csv + per-dataset JSON, PNG, and HTML layouts
+    ├── day1/                  # eyeball.png
+    ├── day2/                  # Greedy & CP-SAT CSVs, JSONs, PNGs, HTMLs
+    ├── day3/                  # results_day3_hybrid.csv, results_day3_runs.csv, per-dataset layouts
+    └── day4/                  # comparison_table.(csv|md), kpis.csv, samplers.(csv|png), sweeps, dashboards (D3/D4/D6)
 ```
 
-## Known limitations
-See `DECISIONS.md` and `docs/`. Test dimensions are illustrative only; floating/overhanging boxes are accepted by design and tracked separately via `unsupported()`.
+## Known Limitations
+- The referee omits vertical support, so unconstrained layouts can float stacked boxes (`kpis.csv` and `support_cost.csv` quantify this trade-off; CP-SAT is not support-aware).
+- Centre of gravity, lashing, hazardous goods, multiple containers, and stop-order unloading are out of scope.
+- Synthetic dimensions and payloads are illustrative test values only.
+- Candidate-pool methods are bounded by the greedy-generated discrete candidate menu.
