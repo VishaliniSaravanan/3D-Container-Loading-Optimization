@@ -1,0 +1,25 @@
+dataset,variant,n_candidates,pool_optimum_pct,pool_status,pool_bound_pct,raw_valid_pct,hybrid_pre_fill_mean_pct,hybrid_final_mean_pct,hybrid_final_best_pct,annealer_gap_pct
+small,"default: top15 + mirrors + corners, cap 600",600,58.477,OPTIMAL,58.477,80.0,56.626,56.626,58.477,1.851
+small,no mirror images,246,58.477,OPTIMAL,58.477,80.0,56.018,57.781,58.477,0.696
+small,single best layout + corners,59,56.548,OPTIMAL,56.548,80.0,54.633,54.633,56.548,1.915
+small,cap 300,300,56.548,OPTIMAL,56.548,80.0,54.952,54.952,56.548,1.596
+small,cap 1200,1145,58.477,OPTIMAL,58.477,80.0,57.033,57.033,58.477,1.444
+small,"CP-SAT layout injected, cap 600",600,58.477,OPTIMAL,58.477,80.0,53.892,53.892,56.548,4.585
+medium,"default: top15 + mirrors + corners, cap 600",600,65.647,OPTIMAL,65.647,80.0,63.722,63.878,65.647,1.769
+medium,no mirror images,600,63.451,OPTIMAL,63.451,80.0,59.013,59.013,63.451,4.438
+medium,single best layout + corners,119,63.451,OPTIMAL,63.451,80.0,60.596,61.843,63.451,1.608
+medium,cap 300,300,65.647,OPTIMAL,65.647,80.0,63.401,63.556,65.647,2.091
+medium,cap 1200,1200,65.647,OPTIMAL,65.647,80.0,63.158,63.158,65.647,2.489
+medium,"CP-SAT layout injected, cap 600",600,68.152,OPTIMAL,68.152,80.0,60.005,60.005,63.451,8.147
+large,"default: top15 + mirrors + corners, cap 600",600,73.012,FEASIBLE,79.14,80.0,66.025,66.97,70.27,
+large,no mirror images,600,70.224,OPTIMAL,70.224,80.0,62.885,64.012,67.226,6.212
+large,single best layout + corners,347,69.351,OPTIMAL,69.351,80.0,64.466,65.047,68.481,4.304
+large,cap 300,300,71.36,OPTIMAL,71.36,80.0,65.058,65.058,70.925,6.302
+large,cap 1200,1200,73.388,FEASIBLE,86.816,80.0,64.467,64.467,70.076,
+large,"CP-SAT layout injected, cap 600",600,81.351,OPTIMAL,81.351,80.0,66.328,67.171,71.809,14.18
+large_weight_stress,"default: top15 + mirrors + corners, cap 600",600,65.659,FEASIBLE,71.332,80.0,57.136,59.739,63.051,
+large_weight_stress,no mirror images,600,63.285,OPTIMAL,63.285,60.0,55.653,58.081,64.602,5.204
+large_weight_stress,single best layout + corners,216,64.621,OPTIMAL,64.621,60.0,55.876,56.836,64.331,7.785
+large_weight_stress,cap 300,300,63.673,OPTIMAL,63.673,60.0,57.05,59.427,62.155,4.246
+large_weight_stress,cap 1200,1200,64.621,FEASIBLE,73.9,60.0,57.306,57.799,64.331,
+large_weight_stress,"CP-SAT layout injected, cap 600",600,68.683,OPTIMAL,68.683,80.0,60.662,61.097,64.331,7.586

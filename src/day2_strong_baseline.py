@@ -75,6 +75,20 @@ def candidate_points(
     return sorted(inside, key=lambda q: (q[2], q[1], q[0]))
 
 
+def support_fraction(x: int, y: int, z: int, l: int, w: int, placed: list[Placement]) -> float:
+    """Fraction of a box base at z resting on the floor or on top faces directly below."""
+    if z == 0:
+        return 1.0
+    covered = 0
+    for q in placed:
+        if q.z + q.h == z:
+            dx = min(x + l, q.x + q.l) - max(x, q.x)
+            dy = min(y + w, q.y + q.w) - max(y, q.y)
+            if dx > 0 and dy > 0:
+                covered += dx * dy
+    return min(1.0, covered / (l * w))
+
+
 def greedy_pack(
     order: list[Package],
     container: tuple[int, int, int] = CONTAINER_CM,
@@ -82,8 +96,9 @@ def greedy_pack(
     rule: str = "first_feasible",
     preplaced: list[Placement] | None = None,
     preplaced_weight: int = 0,
+    min_support: float = 0.0,
 ) -> list[Placement]:
-    """Place packages in the given order, optionally starting from preplaced boxes."""
+    """Place packages in order, optionally enforcing min_support (0.0 keeps brief defaults)."""
     keyfn = RULES[rule]
     placed: list[Placement] = list(preplaced) if preplaced else []
     seen_pids = {p.pid for p in placed}
@@ -101,6 +116,8 @@ def greedy_pack(
                 if x + l > C0 or y + w > C1 or z + h > C2:
                     continue
                 if not _free(x, y, z, l, w, h, placed):
+                    continue
+                if min_support > 0 and support_fraction(x, y, z, l, w, placed) < min_support - 1e-9:
                     continue
                 cand = Placement(pkg.pid, x, y, z, l, w, h)
                 if keyfn is None:

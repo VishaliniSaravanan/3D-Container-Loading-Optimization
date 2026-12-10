@@ -8,21 +8,21 @@ Pipeline (each stage timed separately via StageTimer):
   2. qubo_build : one binary variable per candidate (package, orientation, x, y, z).
   3. solver     : modular dimod QUBO sampler (default SimulatedAnnealingSampler;
                   supports pimc, tabu, steepest, random, or any dimod.Sampler).
-  4. repair     : decode, drop conflicts, trim weight, greedy backfill, validate.
+  4. repair     : decode, drop conflicts, trim weight, optional support trim,
+                  greedy backfill, validate.
   5. validate   : Day 1 referee checks final feasibility.
 
 QUBO energy (volumes normalized by largest candidate volume):
-  E(x) = - sum_k r_k x_k                      reward, r_k = volume_k / max_volume
-         + mu * sum_k (w_k / payload) x_k     optional linear weight price
-         + lam * sum_{(k,l) conflict} x_k x_l assignment and overlap penalty
+  E(x) = - sum_k r_k x_k                                   reward, r_k = volume_k / max_volume
+         + lam_assign  * sum_{k<l, same pid} x_k x_l       assignment penalty (duplicate package)
+         + lam_overlap * sum_{k<l, 3D overlap} x_k x_l     overlap penalty (different packages)
+         + weight term ("price": linear mu * w_k / payload, or "slack": binary slack bits)
 
-A pair (k, l) conflicts when both candidates share a package ID or overlap in 3D space.
-With r_k <= 1, any lam > 1 guarantees dropping one conflicting variable strictly reduces E.
-Payload weight is priced linearly via mu when binding and enforced exactly in repair,
-avoiding dense slack-bit couplings.
+Variable k <-> cands[k] = (pid, l, w, h, x, y, z); slack bits are "s0", "s1", ...
+With r_k <= 1, lam_assign > 1 and lam_overlap > 1 prove dropping either box of any
+conflicting pair lowers energy by >= lam - r_k > 0, keeping the conflict ground state valid.
 
-Run:  python src/day3_hybrid.py
-      python src/day3_hybrid.py --full-cpsat-seconds 30 --seeds 5 --sampler pimc
+Run:  python src/day3_hybrid.py --full-cpsat-seconds 30
 """
 from __future__ import annotations
 
@@ -31,11 +31,13 @@ import csv
 import inspect
 import itertools
 import json
+import math
 import platform
 import random
 import statistics
 import time
 from datetime import datetime, timezone
+from functools import reduce
 from pathlib import Path
 from typing import NamedTuple
 
@@ -60,6 +62,7 @@ from day2_strong_baseline import (
     RULES,
     candidate_points,
     greedy_pack,
+    support_fraction,
     unsupported,
     volume_upper_bound,
 )
@@ -75,6 +78,13 @@ SAMPLERS = {
     "random": "RandomSampler",
 }
 SAMPLER_DEFAULTS = {"tabu": {"timeout": 50}}
+
+RUN_HEADER = [
+    "dataset", "method", "seed", "utilisation_pct", "packed", "packed_volume_cm3",
+    "raw_valid", "raw_duplicates", "raw_overlap_pairs", "raw_overweight_kg",
+    "final_violations", "seconds", "sampler", "util_after_conflict_removal_pct",
+    "qubo_energy", "greedy_restarts",
+]
 
 
 class Candidate(NamedTuple):
@@ -135,8 +145,10 @@ def generate_candidates(
     seed: int = 42,
     mirrors: bool = True,
     extra_points: bool = True,
+    extra_layouts: list[list[Placement]] | None = None,
+    min_support: float = 0.0,
 ):
-    """Build deterministic candidate placements from top greedy layouts, mirrors, and corner points."""
+    """Build deterministic candidate placements from top greedy layouts, mirrors, and corners."""
     rng = random.Random(seed)
     layouts: dict = {}
 
@@ -146,11 +158,13 @@ def generate_candidates(
 
     for rule in RULES:
         for o in ORDERS:
-            add(greedy_pack(sorted(packages, key=ORDERS[o]), container, payload, rule))
+            add(greedy_pack(sorted(packages, key=ORDERS[o]), container, payload, rule, min_support=min_support))
     pool, rules = list(packages), list(RULES)
     for _ in range(n_random):
         rng.shuffle(pool)
-        add(greedy_pack(list(pool), container, payload, rng.choice(rules)))
+        add(greedy_pack(list(pool), container, payload, rng.choice(rules), min_support=min_support))
+    for pl in extra_layouts or []:
+        add(list(pl))
 
     ranked = sorted(layouts.values(), key=lambda pl: (-sum(q.volume for q in pl), -len(pl)))
     top = ranked[:top_k]
@@ -163,9 +177,8 @@ def generate_candidates(
                 best_vol[c] = max(best_vol.get(c, 0), vol)
     chosen = sorted(best_vol, key=lambda c: (-best_vol[c], c))[:cap]
 
-    # Fill spare room under cap with corner placements round-robin across packages
     n_extra = 0
-    if extra_points and len(chosen) < cap:
+    if extra_points and min_support == 0 and len(chosen) < cap:
         points = {(0, 0, 0)}
         for pl in top:
             for variant in (mirror_variants(pl, container) if mirrors else [pl]):
@@ -216,26 +229,69 @@ def conflict_pairs(cands: list[Candidate]) -> tuple[np.ndarray, np.ndarray]:
 
 
 # QUBO formulation and modular dimod sampler interface
+def slack_coefficients(p_scaled: int) -> list[int]:
+    """Bounded binary expansion whose subset sums cover 0..p_scaled."""
+    coeffs, rem, c = [], p_scaled, 1
+    while rem > 0:
+        take = min(c, rem)
+        coeffs.append(take)
+        rem -= take
+        c *= 2
+    return coeffs
+
+
 def build_qubo(
     cands: list[Candidate],
     packages: list[Package],
     payload: int | None = None,
-    lam: float = 1.1,
+    lam_assign: float = 1.1,
+    lam_overlap: float = 1.1,
     mu: float = 0.0,
+    weight_mode: str = "price",
+    lam_weight: float = 10.0,
 ):
-    """Build sparse QUBO over candidate placements. Variable k represents cands[k]."""
+    """Build QUBO over candidates with separate assignment/overlap penalties and price or slack weight."""
+    if weight_mode not in ("price", "slack"):
+        raise ValueError("weight_mode must be 'price' or 'slack'")
     vmax = max(c.volume for c in cands)
     wt = {p.pid: p.weight_kg for p in packages}
     lin = {}
     for k, c in enumerate(cands):
-        price = mu * wt[c.pid] / payload if (mu and payload) else 0.0
+        price = mu * wt[c.pid] / payload if (weight_mode == "price" and mu and payload) else 0.0
         lin[k] = -c.volume / vmax + price
     same, overlap = conflict_pairs(cands)
     quad = {}
-    for i, j in np.vstack([same, overlap]) if (len(same) or len(overlap)) else []:
-        quad[(int(i), int(j))] = lam
-    bqm = dimod.BinaryQuadraticModel(lin, quad, 0.0, dimod.BINARY)
-    return bqm, {"n_same_package_pairs": int(len(same)), "n_overlap_pairs": int(len(overlap))}
+    for i, j in same:
+        quad[(int(i), int(j))] = lam_assign
+    for i, j in overlap:
+        quad[(int(i), int(j))] = lam_overlap
+    offset = 0.0
+    info = {
+        "n_same_package_pairs": int(len(same)),
+        "n_overlap_pairs": int(len(overlap)),
+        "n_slack_bits": 0,
+        "weight_mode": weight_mode,
+    }
+
+    if weight_mode == "slack" and payload is not None:
+        g = reduce(math.gcd, [payload] + [wt[c.pid] for c in cands])
+        P = payload // g
+        slack = slack_coefficients(P)
+        names = list(range(len(cands))) + [f"s{b}" for b in range(len(slack))]
+        coef = [wt[c.pid] // g for c in cands] + slack
+        b = [a / P for a in coef]
+        for i, name in enumerate(names):
+            lin[name] = lin.get(name, 0.0) + lam_weight * (b[i] * b[i] - 2.0 * b[i])
+        for i in range(len(names)):
+            for j in range(i + 1, len(names)):
+                key = (names[i], names[j])
+                quad[key] = quad.get(key, 0.0) + 2.0 * lam_weight * b[i] * b[j]
+        offset += lam_weight
+        info["n_slack_bits"] = len(slack)
+        info["weight_gcd"] = g
+
+    bqm = dimod.BinaryQuadraticModel(lin, quad, offset, dimod.BINARY)
+    return bqm, info
 
 
 def solve_qubo(
@@ -281,8 +337,9 @@ def repair(
     packages: list[Package],
     container: tuple[int, int, int] = CONTAINER_CM,
     payload: int | None = None,
+    min_support: float = 0.0,
 ) -> dict:
-    """Decode solver sample, drop conflicts/overweight boxes, greedy backfill, and validate."""
+    """Decode solver sample, drop conflicts/overweight/unsupported boxes, greedy backfill, validate."""
     by_id = {p.pid: p for p in packages}
     chosen = [k for k in range(len(cands)) if int(round(sample.get(k, 0))) == 1]
 
@@ -311,6 +368,16 @@ def repair(
             )
             placed.remove(worst)
 
+    if min_support > 0:
+        while True:
+            bad = [
+                p for p in placed
+                if support_fraction(p.x, p.y, p.z, p.l, p.w, [q for q in placed if q is not p]) < min_support - 1e-9
+            ]
+            if not bad:
+                break
+            placed.remove(max(bad, key=lambda p: (p.z, -p.volume, p.pid)))
+
     pre = score(placed, packages, container, payload)
     assert pre["valid"], pre["violations"]
 
@@ -324,6 +391,7 @@ def repair(
         rule="first_feasible",
         preplaced=placed,
         preplaced_weight=wt_now,
+        min_support=min_support,
     )
     post = score(final, packages, container, payload)
     assert post["valid"], post["violations"]
@@ -339,7 +407,7 @@ def repair(
     }
 
 
-# Attribution baselines (candidate-set CP-SAT ceiling and equal-time greedy)
+# Attribution baselines
 def exact_over_candidates(
     cands: list[Candidate],
     packages: list[Package],
@@ -347,12 +415,19 @@ def exact_over_candidates(
     seconds: int = 20,
     workers: int = 4,
 ) -> dict:
-    """Solve exact maximum-volume independent set over the candidate pool using CP-SAT."""
-    same, overlap = conflict_pairs(cands)
+    """Solve maximum-volume independent set over the candidate pool via CP-SAT.
+
+    status == OPTIMAL proves a hard ceiling on this pool; otherwise only an upper bound."""
+    _, overlap = conflict_pairs(cands)
     m = cp_model.CpModel()
     x = [m.NewBoolVar(f"x{k}") for k in range(len(cands))]
-    for i, j in np.vstack([same, overlap]) if (len(same) or len(overlap)) else []:
-        m.Add(x[int(i)] + x[int(j)] <= 1)
+    by_pid: dict[int, list] = {}
+    for k, c in enumerate(cands):
+        by_pid.setdefault(c.pid, []).append(x[k])
+    for lits in by_pid.values():
+        m.AddAtMostOne(lits)
+    for i, j in overlap:
+        m.AddAtMostOne([x[int(i)], x[int(j)]])
     if payload is not None:
         wt = {p.pid: p.weight_kg for p in packages}
         m.Add(sum(wt[c.pid] * x[k] for k, c in enumerate(cands)) <= payload)
@@ -361,9 +436,18 @@ def exact_over_candidates(
     s.parameters.max_time_in_seconds = seconds
     s.parameters.num_workers = workers
     s.parameters.random_seed = 42
+    t0 = time.perf_counter()
     st = s.Solve(m)
-    placed = [cands[k].to_placement() for k in range(len(cands)) if s.Value(x[k])]
-    return {"status": s.StatusName(st), "placed": placed}
+    secs = time.perf_counter() - t0
+    ok = st in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    placed = [cands[k].to_placement() for k in range(len(cands)) if ok and s.Value(x[k])]
+    return {
+        "status": s.StatusName(st),
+        "placed": placed,
+        "bound_cm3": int(s.BestObjectiveBound()) if ok else None,
+        "seconds": secs,
+        "proven": st == cp_model.OPTIMAL,
+    }
 
 
 def greedy_equal_time(
@@ -372,6 +456,7 @@ def greedy_equal_time(
     payload: int | None,
     budget: float,
     seed: int = 42,
+    min_support: float = 0.0,
 ):
     """Run randomized greedy restarts for the given wall-clock seconds budget."""
     rng = random.Random(seed)
@@ -379,13 +464,46 @@ def greedy_equal_time(
     best, iters, t0 = None, 0, time.perf_counter()
     while iters == 0 or time.perf_counter() - t0 < budget:
         rng.shuffle(pool)
-        pl = greedy_pack(list(pool), container, payload, "first_feasible")
+        pl = greedy_pack(list(pool), container, payload, "first_feasible", min_support=min_support)
         r = score(pl, packages, container, payload)
         assert r["valid"], r["violations"]
         if best is None or better(r, best):
-            best = r
+            best = {**r, "placed": pl}
         iters += 1
     return best, iters
+
+
+def greedy_equal_time_multi(
+    packages: list[Package],
+    container: tuple[int, int, int],
+    payload: int | None,
+    budget: float,
+    seeds,
+    min_support: float = 0.0,
+) -> list[dict]:
+    """Run independent greedy restart trials for each seed under identical per-run time budget."""
+    runs = []
+    for sd in seeds:
+        t0 = time.perf_counter()
+        res, iters = greedy_equal_time(packages, container, payload, budget, int(sd), min_support)
+        runs.append({"seed": int(sd), "res": res, "iters": iters, "seconds": time.perf_counter() - t0})
+    return runs
+
+
+def ffd_baseline(packages, container, payload, min_support: float = 0.0) -> dict:
+    """Deterministic First-Fit Decreasing by volume."""
+    t0 = time.perf_counter()
+    placed = greedy_pack(
+        sorted(packages, key=ORDERS["volume"]),
+        container,
+        payload,
+        "first_feasible",
+        min_support=min_support,
+    )
+    secs = time.perf_counter() - t0
+    res = score(placed, packages, container, payload)
+    assert res["valid"], res["violations"]
+    return {"placed": placed, "res": res, "seconds": secs, "floating": len(unsupported(placed))}
 
 
 # Dataset runner and weight-binding check
@@ -411,16 +529,32 @@ def run_dataset(
     payload: int | None,
     args,
 ) -> dict:
-    """Run candidates, sparse QUBO, sampler backend, repair, referee validation, and attribution."""
+    """Run candidates, sparse/slack QUBO, sampler backend, repair, referee, and equal-time baselines."""
     t = StageTimer()
     binding = weight_is_binding(packages, container, payload)
     mu = args.mu if args.mu is not None else (1.0 if binding else 0.0)
+    lam_a = getattr(args, "lam_assign", 1.1)
+    lam_o = getattr(args, "lam_overlap", 1.1)
+    wmode = getattr(args, "weight_mode", "price")
+    ms = getattr(args, "min_support", 0.0)
     with t.stage("candidates"):
         cands, cinfo = generate_candidates(
-            packages, container, payload, args.top_k, args.random_layouts, args.cap, args.seed
+            packages,
+            container,
+            payload,
+            args.top_k,
+            args.random_layouts,
+            args.cap,
+            args.seed,
+            mirrors=not getattr(args, "no_mirrors", False),
+            extra_points=not getattr(args, "no_extra_points", False),
+            extra_layouts=getattr(args, "extra_layouts", None),
+            min_support=ms,
         )
     with t.stage("qubo_build"):
-        bqm, qinfo = build_qubo(cands, packages, payload, args.lam, mu)
+        bqm, qinfo = build_qubo(
+            cands, packages, payload, lam_a, lam_o, mu, wmode, getattr(args, "lam_weight", 10.0)
+        )
     with t.stage("solver"):
         runs = solve_qubo(
             bqm,
@@ -431,17 +565,33 @@ def run_dataset(
         )
     reps = []
     for r in runs:
+        t0 = time.perf_counter()
         with t.stage("repair"):
-            rep = repair(r["sample"], cands, packages, container, payload)
+            rep = repair(r["sample"], cands, packages, container, payload, ms)
+        t1 = time.perf_counter()
         with t.stage("validate"):
-            assert score(rep["placed"], packages, container, payload)["valid"]
-        reps.append({**r, **rep})
+            final_violations = validate(rep["placed"], packages, container, payload)
+            assert not final_violations, final_violations
+        t2 = time.perf_counter()
+        reps.append({
+            **r,
+            **rep,
+            "final_violations": len(final_violations),
+            "repair_seconds": t1 - t0,
+            "validate_seconds": t2 - t1,
+        })
     stages = t.report()
+    shared = stages["candidates"] + stages["qubo_build"]
+    for r in reps:
+        r["run_seconds"] = shared + r["solver_seconds"] + r["repair_seconds"] + r["validate_seconds"]
+    per_run_budget = statistics.mean(r["run_seconds"] for r in reps)
 
     cvol = container_volume(container)
     ex = exact_over_candidates(cands, packages, payload, args.exact_seconds)
     ex_util = 100 * sum(p.volume for p in ex["placed"]) / cvol
-    g, g_iters = greedy_equal_time(packages, container, payload, stages["total_wall"], args.seed)
+    ex_bound = 100 * ex["bound_cm3"] / cvol if ex["bound_cm3"] is not None else None
+    ffd = ffd_baseline(packages, container, payload, ms)
+    greedy_runs = greedy_equal_time_multi(packages, container, payload, per_run_budget, range(args.seeds), ms)
 
     full = None
     if args.full_cpsat_seconds > 0:
@@ -458,75 +608,145 @@ def run_dataset(
                 "status": f["status"],
                 "bound": 100 * f["bound_cm3"] / cvol,
                 "seconds": f["seconds"],
+                "placed": f["placed"],
+                "res": fr,
             }
 
     best = max(reps, key=lambda r: (r["post"]["packed_volume_cm3"], r["post"]["packed_count"]))
+    gbest = max(greedy_runs, key=lambda r: (r["res"]["packed_volume_cm3"], r["res"]["packed_count"]))
     return {
         "name": name,
         "n_cands": len(cands),
         "n_vars": len(bqm.variables),
+        "cands": cands,
+        "bqm": bqm,
         "mu": mu,
         "binding": binding,
+        "lam_assign": lam_a,
+        "lam_overlap": lam_o,
+        "weight_mode": wmode,
         "qinfo": qinfo,
         "cinfo": cinfo,
         "runs": reps,
         "best": best,
         "stages": stages,
+        "per_run_budget": per_run_budget,
         "raw_ok_rate": 100 * sum(r["raw_ok"] for r in reps) / len(reps),
         "raw_dup": sum(r["raw_dup"] for r in reps),
         "raw_overlap": sum(r["raw_overlap"] for r in reps),
         "raw_overweight_runs": sum(1 for r in reps if r["raw_over_kg"] > 0),
         "pre": [r["pre"]["utilisation_pct"] for r in reps],
         "post": [r["post"]["utilisation_pct"] for r in reps],
+        "exact": ex,
         "exact_util": ex_util,
+        "exact_bound": ex_bound,
         "exact_status": ex["status"],
-        "greedy_util": g["utilisation_pct"],
-        "greedy_iters": g_iters,
+        "ffd": ffd,
+        "greedy_runs": greedy_runs,
+        "greedy_best": gbest,
+        "greedy_utils": [g["res"]["utilisation_pct"] for g in greedy_runs],
         "full": full,
     }
+
+
+def run_rows(R: dict, args) -> list[list]:
+    """Build per-run CSV rows across FFD, greedy restarts, hybrid QUBO, and CP-SAT."""
+    rows = []
+    name = R["name"]
+    fv = R["ffd"]
+    rows.append([
+        name, "ffd_volume_first_fit", "", fv["res"]["utilisation_pct"], fv["res"]["packed_count"],
+        fv["res"]["packed_volume_cm3"], "", "", "", "", 0, fv["seconds"], "", "", "", "",
+    ])
+    for g in R["greedy_runs"]:
+        rr = g["res"]
+        rows.append([
+            name, "greedy_restarts_equal_time", g["seed"], rr["utilisation_pct"], rr["packed_count"],
+            rr["packed_volume_cm3"], "", "", "", "", 0, g["seconds"], "", "", "", g["iters"],
+        ])
+    for r in R["runs"]:
+        pp = r["post"]
+        rows.append([
+            name, "hybrid_qubo", r["seed"], pp["utilisation_pct"], pp["packed_count"],
+            pp["packed_volume_cm3"], int(r["raw_ok"]), r["raw_dup"], r["raw_overlap"],
+            r["raw_over_kg"], r["final_violations"], r["run_seconds"],
+            getattr(args, "sampler", "sa"), r["pre"]["utilisation_pct"], r["energy"], "",
+        ])
+    ex = R["exact"]
+    rows.append([
+        name, "exact_over_candidates_" + ex["status"], "", R["exact_util"], len(ex["placed"]),
+        sum(p.volume for p in ex["placed"]), "", "", "", "", 0, ex["seconds"], "", "", "", "",
+    ])
+    if R["full"]:
+        fr = R["full"]["res"]
+        rows.append([
+            name, "full_cpsat_" + R["full"]["status"], "", fr["utilisation_pct"], fr["packed_count"],
+            fr["packed_volume_cm3"], "", "", "", "", 0, R["full"]["seconds"], "", "", "", "",
+        ])
+    return rows
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--datasets", nargs="+", default=DATASETS)
-    ap.add_argument("--seeds", type=int, default=5)
+    ap.add_argument("--seeds", type=int, default=5, help="runs per stochastic method (brief: >= 5)")
     ap.add_argument("--reads", type=int, default=50)
     ap.add_argument("--sweeps", type=int, default=1000)
     ap.add_argument(
         "--sampler",
         default="sa",
         choices=sorted(SAMPLERS),
-        help="QUBO backend: sa (default), pimc (simulated quantum annealing), tabu, steepest, random",
+        help="QUBO backend: sa (default), pimc, tabu, steepest, random",
     )
-    ap.add_argument("--lam", type=float, default=1.1)
+    ap.add_argument("--lam", type=float, default=None, help="sets both lam-assign and lam-overlap")
+    ap.add_argument("--lam-assign", type=float, default=1.1, help="penalty for placing same package twice")
+    ap.add_argument("--lam-overlap", type=float, default=1.1, help="penalty for 3D box overlap")
     ap.add_argument(
         "--mu",
         type=float,
         default=None,
         help="weight price; default 1.0 when payload restricts achievable volume, else 0",
     )
+    ap.add_argument("--weight-mode", choices=["price", "slack"], default="price")
+    ap.add_argument("--lam-weight", type=float, default=10.0, help="slack-mode weight penalty")
     ap.add_argument("--top-k", type=int, default=15)
     ap.add_argument("--cap", type=int, default=600)
     ap.add_argument("--random-layouts", type=int, default=2000)
+    ap.add_argument("--no-mirrors", action="store_true")
+    ap.add_argument("--no-extra-points", action="store_true")
+    ap.add_argument(
+        "--min-support",
+        type=float,
+        default=0.0,
+        help="minimum base support fraction for stacked boxes (0 disables check; CP-SAT ignores)",
+    )
     ap.add_argument("--exact-seconds", type=int, default=20)
     ap.add_argument("--full-cpsat-seconds", type=int, default=0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default=str(BASE_DIR / "outputs" / "day3"))
     args = ap.parse_args()
+    if args.seeds < 5:
+        print("WARNING: brief section 6 asks for at least 5 runs of stochastic methods")
+    if args.lam is not None:
+        args.lam_assign = args.lam_overlap = args.lam
+    for nm, v in (("lam-assign", args.lam_assign), ("lam-overlap", args.lam_overlap)):
+        if v <= 1.0:
+            print(f"WARNING: --{nm} {v} <= 1: conflicts are no longer guaranteed to exceed rewards")
 
     out = Path(args.out)
     if not out.is_absolute():
         out = BASE_DIR / out
     out.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, run_rows_all = [], []
     for name in args.datasets:
         packages, container, payload = load_dataset(BASE_DIR / "datasets" / name)
         R = run_dataset(name, packages, container, payload, args)
-        st, b = R["stages"], R["best"]
+        st, b, gu = R["stages"], R["best"], R["greedy_utils"]
         print(
             f"\n=== {name}: {len(packages)} packages | {R['n_cands']} candidates | "
             f"{R['qinfo']['n_overlap_pairs'] + R['qinfo']['n_same_package_pairs']} conflict couplings "
-            f"| mu={R['mu']} (weight {'binds' if R['binding'] else 'does not bind'}) ==="
+            f"| lam_assign={R['lam_assign']} lam_overlap={R['lam_overlap']} | weight {R['weight_mode']} mu={R['mu']} "
+            f"({'binds' if R['binding'] else 'does not bind'}) ==="
         )
         fail_detail = (
             ""
@@ -534,23 +754,37 @@ def main():
             else f"   (failures: {R['raw_dup']} duplicate package, {R['raw_overlap']} overlapping pairs, "
             f"{R['raw_overweight_runs']} runs over the payload)"
         )
+        print(
+            f"  FFD baseline (volume, first fit)      : {R['ffd']['res']['utilisation_pct']:.2f}%  "
+            f"packed {R['ffd']['res']['packed_count']}/{len(packages)}  {R['ffd']['seconds']*1000:.1f} ms"
+        )
         print(f"  raw solver output valid before repair : {R['raw_ok_rate']:.0f}% of {args.seeds} runs{fail_detail}")
         print(f"  after conflict removal                : best {max(R['pre']):.2f}%  mean {statistics.mean(R['pre']):.2f}%")
         print(
             f"  after greedy backfill (final)         : best {max(R['post']):.2f}%  mean {statistics.mean(R['post']):.2f}%  "
-            f"packed {b['post']['packed_count']}/{len(packages)}  floating {b['floating']}"
+            f"std {statistics.pstdev(R['post']):.2f}  packed {b['post']['packed_count']}/{len(packages)}  floating {b['floating']}"
         )
+        if R["exact"]["proven"]:
+            print(f"  exact optimum over the SAME candidates: {R['exact_util']:.2f}% (OPTIMAL)   <- proven ceiling for any QUBO solver on this pool")
+        else:
+            b_str = f"{R['exact_bound']:.2f}%" if R["exact_bound"] is not None else "n/a"
+            print(
+                f"  CP-SAT over the SAME candidates       : {R['exact_util']:.2f}% ({R['exact_status']}, NOT proven), "
+                f"upper bound {b_str}   <- no ceiling claim; raise --exact-seconds"
+            )
         print(
-            f"  exact optimum over the SAME candidates: {R['exact_util']:.2f}% ({R['exact_status']})   <- ceiling for any QUBO solver here"
+            f"  greedy restarts, equal time/run       : best {max(gu):.2f}%  mean {statistics.mean(gu):.2f}%  "
+            f"std {statistics.pstdev(gu):.2f}  ({args.seeds} seeds, {R['per_run_budget']:.2f}s each, "
+            f"{statistics.mean(g['iters'] for g in R['greedy_runs']):.0f} restarts avg)"
         )
-        print(f"  greedy restarts, equal wall time      : {R['greedy_util']:.2f}% ({R['greedy_iters']} restarts)")
         if R["full"]:
             print(
                 f"  full CP-SAT reference                 : {R['full']['util']:.2f}% ({R['full']['status']}), "
                 f"proven ceiling {R['full']['bound']:.2f}%, solver time {R['full']['seconds']:.1f}s"
             )
         print(
-            f"  time (s): wall {st['total_wall']:.2f} = candidates {st['candidates']:.2f} + qubo {st['qubo_build']:.2f} "
+            f"  time per hybrid run {R['per_run_budget']:.2f}s | totals (s, {args.seeds} runs): wall {st['total_wall']:.2f} = "
+            f"candidates {st['candidates']:.2f} + qubo {st['qubo_build']:.2f} "
             f"+ annealing {st['solver']:.2f} + repair {st['repair']:.2f} + referee {st['validate']:.2f}"
         )
 
@@ -575,13 +809,15 @@ def main():
                 out_html=d / f"hybrid_{name}.html",
                 title_prefix=f"Hybrid QUBO: {name}",
             )
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"  WARNING: interactive HTML export failed for {name}: {e!r}")
 
+        run_rows_all.extend(run_rows(R, args))
         rows.append([
             name, len(packages), R["n_cands"], R["n_vars"],
             R["qinfo"]["n_same_package_pairs"], R["qinfo"]["n_overlap_pairs"],
-            args.lam, R["mu"], args.reads, args.sweeps, args.seeds, args.seed,
+            R["lam_assign"], R["lam_overlap"], R["weight_mode"], R["mu"], args.reads, args.sweeps,
+            args.seeds, ",".join(str(r["seed"]) for r in R["runs"]), args.seed,
             getattr(args, "sampler", "sa"), round(R["raw_ok_rate"], 1), R["raw_dup"],
             R["raw_overlap"], R["raw_overweight_runs"],
             round(statistics.mean(R["pre"]), 3), round(max(R["pre"]), 3),
@@ -589,7 +825,10 @@ def main():
             round(statistics.pstdev(R["post"]), 3),
             b["post"]["packed_count"], b["floating"],
             round(R["exact_util"], 3), R["exact_status"],
-            round(R["greedy_util"], 3), R["greedy_iters"],
+            round(R["exact_bound"], 3) if R["exact_bound"] is not None else "",
+            round(R["ffd"]["res"]["utilisation_pct"], 3),
+            round(statistics.mean(gu), 3), round(max(gu), 3), round(statistics.pstdev(gu), 3),
+            round(R["per_run_budget"], 3),
             round(R["full"]["util"], 3) if R["full"] else "",
             R["full"]["status"] if R["full"] else "",
             round(R["full"]["seconds"], 3) if R["full"] else "",
@@ -602,16 +841,23 @@ def main():
         w = csv.writer(f)
         w.writerow([
             "dataset", "n_packages", "n_candidates", "n_qubo_vars", "same_package_pairs",
-            "overlap_pairs", "lambda", "mu", "reads", "sweeps", "seeds", "seed",
+            "overlap_pairs", "lam_assign", "lam_overlap", "weight_mode", "mu", "reads", "sweeps",
+            "seeds", "solver_seeds", "candidate_seed",
             "sampler", "raw_valid_pct", "raw_duplicates", "raw_overlap_pairs",
             "raw_overweight_runs", "mean_after_conflict_removal_pct", "best_after_conflict_removal_pct",
             "mean_final_pct", "best_final_pct", "std_final_pct", "packed", "floating_boxes",
-            "exact_over_candidates_pct", "exact_status", "greedy_equal_time_pct", "greedy_restarts",
+            "cpsat_over_candidates_pct", "cpsat_over_candidates_status", "cpsat_over_candidates_bound_pct",
+            "ffd_pct", "greedy_equal_time_mean_pct", "greedy_equal_time_best_pct", "greedy_equal_time_std_pct",
+            "per_run_budget_s",
             "full_cpsat_pct", "full_cpsat_status", "t_full_cpsat", "t_candidates", "t_qubo_build",
             "t_annealing", "t_repair", "t_referee", "t_total_wall", "python_version", "timestamp_utc",
         ])
         w.writerows(rows)
-    print(f"\nwrote {out / 'results_day3_hybrid.csv'} and per-dataset layouts and pictures")
+    with open(out / "results_day3_runs.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(RUN_HEADER)
+        w.writerows(run_rows_all)
+    print(f"\nwrote {out / 'results_day3_hybrid.csv'}, {out / 'results_day3_runs.csv'} and per-dataset visuals")
 
 
 if __name__ == "__main__":

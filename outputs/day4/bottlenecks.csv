@@ -1,0 +1,17 @@
+dataset,method,unpacked,weight_bound,volume_bound,geometry_bound,detail
+small,ffd,7,0,0,7,1:geometry;2:geometry;5:geometry;6:geometry;7:geometry;9:geometry;10:geometry
+small,greedy_restarts,6,0,0,6,1:geometry;3:geometry;5:geometry;6:geometry;9:geometry;10:geometry
+small,hybrid,5,0,0,5,4:geometry;5:geometry;6:geometry;9:geometry;10:geometry
+small,full_cpsat,5,0,0,5,4:geometry;5:geometry;6:geometry;9:geometry;10:geometry
+medium,ffd,6,0,0,6,1:geometry;2:geometry;6:geometry;9:geometry;11:geometry;12:geometry
+medium,greedy_restarts,5,0,0,5,5:geometry;7:geometry;9:geometry;10:geometry;12:geometry
+medium,hybrid,4,0,0,4,5:geometry;6:geometry;9:geometry;12:geometry
+medium,full_cpsat,4,0,0,4,6:geometry;9:geometry;11:geometry;12:geometry
+large,ffd,11,0,0,11,1:geometry;5:geometry;9:geometry;10:geometry;11:geometry;14:geometry;16:geometry;17:geometry;18:geometry;19:geometry;20:geometry
+large,greedy_restarts,6,0,0,6,2:geometry;3:geometry;4:geometry;5:geometry;9:geometry;11:geometry
+large,hybrid,6,0,0,6,1:geometry;3:geometry;4:geometry;9:geometry;15:geometry;18:geometry
+large,full_cpsat,5,0,0,5,1:geometry;2:geometry;4:geometry;5:geometry;7:geometry
+large_weight_stress,ffd,16,16,0,0,1:weight;2:weight;3:weight;5:weight;7:weight;9:weight;10:weight;11:weight;12:weight;13:weight;14:weight;16:weight;17:weight;18:weight;19:weight;20:weight
+large_weight_stress,greedy_restarts,10,9,0,1,1:weight;2:geometry;3:weight;5:weight;6:weight;7:weight;15:weight;17:weight;18:weight;19:weight
+large_weight_stress,hybrid,10,7,0,3,1:weight;3:geometry;5:weight;6:weight;7:weight;10:geometry;15:weight;16:weight;18:geometry;19:weight
+large_weight_stress,full_cpsat,9,9,0,0,1:weight;2:weight;5:weight;6:weight;7:weight;9:weight;15:weight;18:weight;19:weight
