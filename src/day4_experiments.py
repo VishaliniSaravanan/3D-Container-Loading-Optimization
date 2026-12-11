@@ -315,7 +315,7 @@ def cmd_sweep(a):
         packages, container, payload = load(name)
         cands, _ = get_cands(packages, container, payload)
         mu0 = mu_default(packages, container, payload)
-        common = dict(seeds=range(a.sweep_seeds), reads=a.reads, sweeps=a.sweeps)
+        common = dict(seeds=range(1, a.sweep_seeds + 1), reads=a.reads, sweeps=a.sweeps)
         print(f"\n[{name}] {len(cands)} candidates, default mu={mu0}")
 
         grid = a.split_grid
@@ -412,18 +412,18 @@ def cmd_samplers(a):
         cands, _ = get_cands(packages, container, payload)
         mu0 = mu_default(packages, container, payload)
         bqm, _ = h.build_qubo(cands, packages, payload, 1.1, 1.1, mu0)
-        print(f"\n[{name}] {len(cands)} candidates, budget {a.budget}s per repetition, {a.reps} repetitions")
+        print(f"\n[{name}] {len(cands)} candidates, budget {a.budget}s per repetition, {a.reps} repetitions (QUBO solver time only; candidate generation excluded)")
         for sname in SAMPLER_LIST:
             sampler = h.make_sampler(sname)
             cap = min(a.reads, 20) if sname == "tabu" else a.reads
             t0 = time.perf_counter()
-            h.solve_qubo(bqm, [0], 1, a.sweeps, sampler=sampler, sampler_name=sname)
+            h.solve_qubo(bqm, [1], 1, a.sweeps, sampler=sampler, sampler_name=sname)
             t_read = max(time.perf_counter() - t0, 1e-4)
             reads = max(1, min(cap, int(a.budget / 6 / t_read)))
             finals, calls_l, raws, elapsed = [], [], [], []
             for rep in range(a.reps):
                 t0, best, calls, raw_ok = time.perf_counter(), 0.0, 0, 0
-                seed = rep * 1000
+                seed = (rep + 1) * 1000
                 while calls == 0 or time.perf_counter() - t0 < a.budget:
                     r = h.solve_qubo(bqm, [seed + calls], reads, a.sweeps, sampler=sampler, sampler_name=sname)[0]
                     rp = h.repair(r["sample"], cands, packages, container, payload)
@@ -496,7 +496,7 @@ def cmd_ablation(a):
             cands, _ = h.generate_candidates(packages, container, payload, top_k, 2000, cap, 42, **kw)
             ex = h.exact_over_candidates(cands, packages, payload, a.exact_seconds)
             runs = evaluate(
-                cands, packages, container, payload, seeds=range(a.seeds), reads=a.reads,
+                cands, packages, container, payload, seeds=range(1, a.seeds + 1), reads=a.reads,
                 sweeps=a.sweeps, lam_assign=1.1, lam_overlap=1.1, mu=mu0,
             )
             sm = summarise(runs)
@@ -538,11 +538,11 @@ def cmd_support(a):
             t_c = time.perf_counter() - t0
             t0 = time.perf_counter()
             runs = evaluate(
-                cands, packages, container, payload, seeds=range(a.seeds), reads=a.reads,
+                cands, packages, container, payload, seeds=range(1, a.seeds + 1), reads=a.reads,
                 sweeps=a.sweeps, lam_assign=1.1, lam_overlap=1.1, mu=mu0, min_support=ms,
             )
             budget = t_c + (time.perf_counter() - t0) / a.seeds
-            g = h.greedy_equal_time_multi(packages, container, payload, budget, range(a.seeds), ms)
+            g = h.greedy_equal_time_multi(packages, container, payload, budget, range(1, a.seeds + 1), ms)
             for meth, utils, best_pl in (
                 ("hybrid", [r["post"]["utilisation_pct"] for r in runs],
                  max(runs, key=lambda r: r["post"]["packed_volume_cm3"])["placed"]),
@@ -597,7 +597,7 @@ def cmd_dashboard(a):
         cands, _ = get_cands(packages, container, payload)
         mu0 = mu_default(packages, container, payload)
         r = evaluate(
-            cands, packages, container, payload, seeds=[0], reads=a.reads, sweeps=a.sweeps,
+            cands, packages, container, payload, seeds=[1], reads=a.reads, sweeps=a.sweeps,
             lam_assign=0.5, lam_overlap=0.5, mu=mu0,
         )[0]
         chosen = [k for k in range(len(cands)) if int(r["sample"].get(k, 0)) == 1]

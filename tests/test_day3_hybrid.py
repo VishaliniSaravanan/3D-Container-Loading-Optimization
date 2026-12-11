@@ -119,9 +119,17 @@ def test_fixed_seed_is_deterministic():
 
 def test_greedy_baseline_runs_five_seeds_and_is_valid():
     pk = [Package(i, 3, 2, 2, 1, True) for i in range(1, 7)]
-    runs = greedy_equal_time_multi(pk, (6, 4, 4), None, budget=0.02, seeds=range(5))
-    assert [r["seed"] for r in runs] == [0, 1, 2, 3, 4]
+    runs = greedy_equal_time_multi(pk, (6, 4, 4), None, budget=0.02, seeds=range(1, 6))
+    assert [r["seed"] for r in runs] == [1, 2, 3, 4, 5]
     assert all(r["res"]["valid"] and r["iters"] >= 1 for r in runs)
+
+
+def test_no_run_has_positive_energy():
+    pk, payload = make_dataset(seed=42)
+    cands, _ = generate_candidates(pk, CONTAINER_CM, payload, top_k=6, n_random=100, cap=150)
+    bqm, _ = build_qubo(cands, pk, payload, lam_assign=1.1, lam_overlap=1.1, mu=0.0)
+    runs = solve_qubo(bqm, range(1, 6), reads=20, sweeps=200, sampler_name="sa")
+    assert all(r["energy"] < 0 for r in runs), [r["energy"] for r in runs]
 
 
 def test_ffd_baseline_is_valid_and_deterministic():

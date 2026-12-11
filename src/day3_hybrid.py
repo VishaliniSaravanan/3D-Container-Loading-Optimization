@@ -555,10 +555,11 @@ def run_dataset(
         bqm, qinfo = build_qubo(
             cands, packages, payload, lam_a, lam_o, mu, wmode, getattr(args, "lam_weight", 10.0)
         )
+    run_seeds = list(range(1, args.seeds + 1))
     with t.stage("solver"):
         runs = solve_qubo(
             bqm,
-            range(args.seeds),
+            run_seeds,
             args.reads,
             args.sweeps,
             sampler_name=getattr(args, "sampler", "sa"),
@@ -591,7 +592,7 @@ def run_dataset(
     ex_util = 100 * sum(p.volume for p in ex["placed"]) / cvol
     ex_bound = 100 * ex["bound_cm3"] / cvol if ex["bound_cm3"] is not None else None
     ffd = ffd_baseline(packages, container, payload, ms)
-    greedy_runs = greedy_equal_time_multi(packages, container, payload, per_run_budget, range(args.seeds), ms)
+    greedy_runs = greedy_equal_time_multi(packages, container, payload, per_run_budget, run_seeds, ms)
 
     full = None
     if args.full_cpsat_seconds > 0:

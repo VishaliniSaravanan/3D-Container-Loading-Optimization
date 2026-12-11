@@ -14,15 +14,15 @@ Define the `590 × 235 × 239 cm` container and an oversubscribed `12`-package t
 - Wrote adversarial referee probes (`test_referee_adversarial.py`) to test float coordinates, `NaN`, `bool`, zero/negative box sizes, and mid-air placements, then hardened `validate()` with runtime guards.
 
 ## What I Built
-- `day1_referee.py`: Data model, interval validator with runtime type/size guards, voxel cross-checker, dataset I/O, and Matplotlib 3D plotter.
-- `tests/test_referee.py`: Core unit and property tests covering hand cases, `3,000` cross-check trials, dataset bounds, round-trip I/O, violation messages, and scoring order.
-- `tests/test_referee_adversarial.py`: Adversarial tests for float/NaN/bool rejection, zero/negative sizes, `numpy` integer compatibility, floating boxes, and non-masking of real overlaps.
-- `data/`: Deterministic `12`-package medium dataset (`packages.csv`, `container.json`, `dataset.json`).
-- `outputs/day1/eyeball.png`: Visual coordinate and flush-face sanity check (two `100×100×100 cm` cubes touching at `x=100`).
+- [src/day1_referee.py](../src/day1_referee.py): Data model, interval validator with runtime type/size guards, voxel cross-checker, dataset I/O, and Matplotlib 3D plotter.
+- [tests/test_referee.py](../tests/test_referee.py): Core unit and property tests covering hand cases, `3,000` cross-check trials, dataset bounds, round-trip I/O, violation messages, and scoring order.
+- [tests/test_referee_adversarial.py](../tests/test_referee_adversarial.py): Adversarial tests for float/NaN/bool rejection, zero/negative sizes, `numpy` integer compatibility, floating boxes, and non-masking of real overlaps.
+- [datasets/medium/](../datasets/medium/dataset.json): Deterministic `12`-package medium dataset (`packages.csv`, `container.json`, `dataset.json`; originally generated into `data/` and unified under `datasets/` on Day 2–3).
+- [outputs/day1/eyeball.png](../outputs/day1/eyeball.png): Visual coordinate and flush-face sanity check (two `100×100×100 cm` cubes touching at `x=100`).
 
 ## Commands I Ran
 ```powershell
-python day1_referee.py
+python src/day1_referee.py
 pytest -q
 ```
 

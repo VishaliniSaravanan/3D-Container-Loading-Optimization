@@ -1,6 +1,6 @@
 dataset,weight_mode,mu,lam_weight,raw_valid_pct,raw_conflicts_mean,raw_over_kg_mean,pre_fill_mean_pct,final_mean_pct,final_best_pct,energy_mean,solver_s_mean
-large_weight_stress,price,1.0,,66.7,3,902.3,53.454,57.793,62.266,-0.3227,3.068
-large_weight_stress,slack,0.0,1.0,0.0,0,781,56.503,57.324,61.164,-4.501,5.755
-large_weight_stress,slack,0.0,10.0,33.3,0,87.7,60.752,60.752,62.177,-4.4888,5.875
-large_weight_stress,slack,0.0,100.0,33.3,0.33,34.3,59.196,59.196,62.266,-4.2047,7.605
-large_weight_stress,slack,0.0,1000.0,0.0,2.67,0,41.81,52.308,54.821,-1.1843,8.216
+large_weight_stress,price,1.0,,100.0,0,0,61.255,62.224,62.266,-3.4829,4.835
+large_weight_stress,slack,0.0,1.0,0.0,0,850.3,56.368,57.093,60.47,-4.4498,7.183
+large_weight_stress,slack,0.0,10.0,33.3,0,87.7,60.183,60.183,60.47,-4.4481,6.713
+large_weight_stress,slack,0.0,100.0,33.3,0.33,40.7,59.565,59.565,62.266,-4.2635,8.222
+large_weight_stress,slack,0.0,1000.0,33.3,1.67,0,45.343,52.846,56.435,-2.1594,9.11
