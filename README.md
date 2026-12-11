@@ -50,7 +50,7 @@ A layout is valid only with zero violations (`validate()` in [src/day1_referee.p
 | **`small`** (`10` pkgs, `7,752 kg`) | `50.63%` (`3/10`, `0.2 ms`) | **`56.55%`** (`4/10`, `0.71 s` wall, `0` float) | **`58.48%` OPTIMAL** (`5/10`, `0.89 s`, `0` float) | `99.95%` |
 | **`medium`** (`12` pkgs, `8,600 kg`) | `57.41%` (`6/12`, `0.6 ms`) | **`63.45%`** (`7/12`, `1.57 s` wall, `1` float) | **`68.15%` OPTIMAL** (`8/12`, `0.21 s`, `4` float) | `99.95%` |
 | **`large`** (`20` pkgs, `9,009 kg`) | `64.20%` (`10/20`, `0.7 ms`) | **`67.83%`** (`13/20`, `4.37 s` wall, `3` float) | **`81.19%` FEASIBLE** (`15/20`, `91.54%` bound, `60.14 s`) | `100.00%` |
-| **`large_weight_stress`** (`20` pkgs, `3,417 kg`) | `54.41%` (`7/20`, `4.7 ms`) | **`62.14%`** (`12/20`, `1.93 s` wall, `4` float) | **`68.68%` OPTIMAL** (`11/20`, `2.78 s`, `5` float) | `73.4%` |
+| **`large_weight_stress`** (`20` pkgs, `3,417 kg`) | `54.41%` (`7/20`, `4.7 ms`) | **`62.14%`** (`12/20`, `1.93 s` wall, `4` float) | **`68.68%` OPTIMAL** (`11/20`, `2.78 s`, `5` float) | `73.35%` |
 
 ![Day 2 best baseline on medium dataset](outputs/day2/greedy/medium/day2_best_medium_front_iso.png)
 
@@ -136,6 +136,7 @@ Container_Optimization/
 ```
 
 ## Known Limitations
+- Only flat `90°` (`l ↔ w`) rotations are modeled while `height` stays vertical ("this side up"); full 6-DOF orientations across all axes are intentionally omitted ([DECISIONS.md](DECISIONS.md#L7)).
 - The referee omits vertical support, so unconstrained layouts can float stacked boxes (`kpis.csv` and `support_cost.csv` quantify this trade-off; CP-SAT is not support-aware).
 - Centre of gravity, lashing, hazardous goods, multiple containers, and stop-order unloading are out of scope.
 - Synthetic dimensions and payloads are illustrative test values only.

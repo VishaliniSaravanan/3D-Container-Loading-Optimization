@@ -41,9 +41,9 @@ python src/day2_cpsat_reference.py --seconds 60 --all
 | `small` (`10` pkgs, `7,752 kg`) | `50.63%` (`3/10`, `0.2 ms`) | **`56.55%`** (`4/10`, `0.71 s` wall / `0.46 s` pack, `0` float) | **`58.48%` OPTIMAL** (`5/10`, `0.89 s`, `0` float) | `99.95%` |
 | `medium` (`12` pkgs, `8,600 kg`) | `57.41%` (`6/12`, `0.6 ms`) | **`63.45%`** (`7/12`, `1.57 s` wall / `0.97 s` pack, `1` float) | **`68.15%` OPTIMAL** (`8/12`, `0.21 s`, `4` float) | `99.95%` |
 | `large` (`20` pkgs, `9,009 kg`) | `64.20%` (`10/20`, `0.7 ms`) | **`67.83%`** (`13/20`, `4.37 s` wall / `3.06 s` pack, `3` float) | **`81.19%` FEASIBLE** (`15/20`, `91.54%` bound, `60.14 s`, `5` float) | `100.00%` |
-| `large_weight_stress` (`20` pkgs, `3,417 kg`) | `54.41%` (`7/20`, `4.7 ms`) | **`62.14%`** (`12/20`, `1.93 s` wall / `1.08 s` pack, `4` float) | **`68.68%` OPTIMAL** (`11/20`, `2.78 s`, `5` float) | `73.4%` |
+| `large_weight_stress` (`20` pkgs, `3,417 kg`) | `54.41%` (`7/20`, `4.7 ms`) | **`62.14%`** (`12/20`, `1.93 s` wall / `1.08 s` pack, `4` float) | **`68.68%` OPTIMAL** (`11/20`, `2.78 s`, `5` float) | `73.35%` |
 
-*(Rebuilt `datasets/` refreshed stale earlier numbers on `large` and `large_weight_stress`; `src/build_datasets.py` confirmed `weight stress payload 3417 kg, volume and weight bound 73.4%`.)*
+*(Rebuilt `datasets/` refreshed stale earlier numbers on `large` and `large_weight_stress`; `src/build_datasets.py` confirmed `weight stress payload 3417 kg, volume and weight bound 73.4%` / exact `day2_strong_baseline.py` 1D bound `73.35%`.)*
 
 - **Detailed comparison (`medium` and `large` from synced Day 2 CSVs):**
 
