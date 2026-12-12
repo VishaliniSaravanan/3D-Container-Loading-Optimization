@@ -2,6 +2,12 @@
 
 **Status: Complete (Days 1–5)** — End-to-end 3D container-loading prototype comparing classical heuristics, OR-Tools CP-SAT, and hybrid QUBO solvers across 4 oversubscribed datasets (**`94 passed in 11.59s`**, `0` final referee violations across all runs). Research prototype only, not a certified cargo-loading system; all `dwave-samplers` backends run classically with no quantum hardware required and no claim of quantum advantage.
 
+## Live App, Presentation & Report
+- **Live Interactive 3D App (Days 1–4):** **https://3d-container-loading-optimization.streamlit.app/**  
+  Because the standalone Plotly 3D HTML files and multi-tier outputs in `outputs/` are large, I deployed an all-in-one Streamlit explorer ([app.py](app.py)) covering the Day 1 referee probe, Day 2 classical & CP-SAT 3D models, Day 3 hybrid QUBO layouts, and Day 4 side-by-side comparisons, sampler benchmarks, sweeps, and support-cost tables directly in the browser.
+- **Technical Report (PDF, 4 pages):** [docs/DAY5_REPORT.pdf](docs/DAY5_REPORT.pdf) (Markdown source: [docs/DAY5_REPORT.md](docs/DAY5_REPORT.md); editable Word version: [outputs/final/technical_report.docx](outputs/final/technical_report.docx))
+- **Presentation Deck (10 slides):** [docs/presentation.pptx](docs/presentation.pptx) (check `docs/` for any exported slide PDF copies)
+
 ## Setup
 ```powershell
 python -m venv .venv
@@ -92,10 +98,10 @@ A layout is valid only with zero violations (`validate()` in [src/day1_referee.p
 
 ## Day 5 — Technical Report, Slides & Live Demo
 - **What needed to be done:** Consolidate all findings, limitations, and operational recommendations into a concise technical report, export presentation slides, verify acceptance coverage, and prepare an `8`-minute demonstration walkthrough.
-- **What I did:** Authored [docs/DAY5_REPORT.md](docs/DAY5_REPORT.md), automated PDF report + slide deck generation in [src/export_deliverables.py](src/export_deliverables.py) and Word report generation in [src/make_report.py](src/make_report.py), and logged final verification in [logs/DAY5_LOG.md](logs/DAY5_LOG.md).
+- **What I did:** Authored [docs/DAY5_REPORT.md](docs/DAY5_REPORT.md), automated PDF report ([docs/DAY5_REPORT.pdf](docs/DAY5_REPORT.pdf)) + slide deck ([docs/presentation.pptx](docs/presentation.pptx)) generation in [src/export_deliverables.py](src/export_deliverables.py) and Word report generation in [src/make_report.py](src/make_report.py), deployed the live Days 1–4 interactive explorer ([app.py](app.py) at https://3d-container-loading-optimization.streamlit.app/), and logged final verification in [logs/DAY5_LOG.md](logs/DAY5_LOG.md).
 
 ## Final Project Outcome
-1. **Working Proof of Concept:** Modular Python codebase (`src/`), 4-tier synthetic benchmark suite (`datasets/`), interactive 3D visualizations + side-by-side HTML dashboards (`outputs/day4/dashboard_*.html`), automated report/slide exporters, and comprehensive `pytest` verification.
+1. **Working Proof of Concept:** Modular Python codebase (`src/`), 4-tier synthetic benchmark suite (`datasets/`), live deployed Days 1–4 web app (https://3d-container-loading-optimization.streamlit.app/), interactive 3D visualizations + side-by-side HTML dashboards (`outputs/day4/dashboard_*.html`), automated report/slide exporters, and comprehensive `pytest` verification.
 2. **Validated 3D Packing Result:** Every reported layout across all baselines, samplers, and hybrid configurations passes `day1_referee.validate()` with **`0` boundary, orientation, overlap, or payload violations**.
 3. **Honest Quantitative Comparison:** OR-Tools **CP-SAT** achieves the highest density (`58.48%` small, `68.15%` medium, `68.68%` stress proven `OPTIMAL` in `0.16–1.78 s`; `81.35%` on `large`), default **`sa` Hybrid QUBO** (`5.77–8.33 s`/run) edges greedy on `small`, overlaps within `1` std on `medium`, and ties greedy on `large` and `large_weight_stress`, while **`TabuSampler`** outperforms `sa` and `pimc` across all 4 tiers in `5.0 s` solver budgets.
 4. **Recommendation on Hybrid Development:** Quantum hardware is **not warranted** for `10–20` package single-container loads where classical CP-SAT and greedy heuristics already match or outperform `sa`. Hybrid combinatorial optimization merits further port-industry investment **only** after upgrading to tabu/exact pool seeding and embedding vertical base support and centre-of-gravity limits directly into the model ([docs/DAY5_REPORT.md](docs/DAY5_REPORT.md), Phases 1–3).
