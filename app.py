@@ -44,7 +44,7 @@ def load_placements(path: Path) -> list[Placement]:
 
 @st.cache_data
 def get_dataset(name: str):
-    return load_dataset_json(BASE_DIR / "datasets" / name / "dataset.json")
+    return load_dataset_json(BASE_DIR / "datasets" / name)
 
 
 st.title("Hybrid 3D Container Loading: Classical Baselines vs. QUBO Search")
@@ -159,7 +159,7 @@ with tab2:
 
         fig_d2 = build_plotly_figure(pl_d2, packages_d2, container_d2, payload_d2, title_prefix=title_d2)
         fig_d2.update_layout(height=580)
-        st.plotly_chart(fig_d2, use_container_width=True)
+        st.plotly_chart(fig_d2, use_container_width=True, key="d2_chart")
     else:
         st.warning(f"Missing layout file: {json_p}")
 
@@ -204,7 +204,7 @@ with tab3:
             pl_d3, packages_d3, container_d3, payload_d3, title_prefix=f"Day 3 Hybrid QUBO Best — {ds_d3}"
         )
         fig_d3.update_layout(height=580)
-        st.plotly_chart(fig_d3, use_container_width=True)
+        st.plotly_chart(fig_d3, use_container_width=True, key="d3_chart")
 
     st.markdown("**All 4 Tiers (`outputs/day3/results_day3_hybrid.csv`)**")
     st.dataframe(d3_rows, use_container_width=True, hide_index=True)
@@ -239,8 +239,8 @@ with tab4:
                     info = layout_summary(pl, packages_d4, container_d4, payload_d4)
                     st.markdown(f"**{label}**: {info['utilisation_pct']:.2f}% ({info['packed_count']}/{info['total_packages']} pkd, float={len(info['floating_pids'])})")
                     fg = build_plotly_figure(pl, packages_d4, container_d4, payload_d4, title_prefix=label)
-                    fg.update_layout(height=470, showlegend=False)
-                    st.plotly_chart(fg, use_container_width=True)
+                    fg.update_layout(height=470, showlegend=False, title_font_size=13)
+                    st.plotly_chart(fg, use_container_width=True, key=f"d4_chart_{ds_d4}_{meth}")
 
         st.markdown("**Controlled Benchmark Table (`outputs/day4/comparison_table.csv`)**")
         comp_rows = read_csv_rows(BASE_DIR / "outputs" / "day4" / "comparison_table.csv")
