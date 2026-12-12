@@ -68,7 +68,7 @@ with tab1:
         "when rotatable=True; height stays vertical."
     )
 
-    col_d1_left, col_d1_right = st.columns([1.05, 1.25])
+    col_d1_left, col_d1_right = st.columns([1.0, 1.15])
     with col_d1_left:
         ds_d1 = st.selectbox("Inspect dataset", DATASETS, index=1, key="d1_ds")
         packages_d1, container_d1, payload_d1 = get_dataset(ds_d1)
@@ -91,7 +91,7 @@ with tab1:
             }
             for p in packages_d1
         ]
-        st.dataframe(pkg_rows, use_container_width=True, hide_index=True)
+        st.dataframe(pkg_rows, use_container_width=True, hide_index=True, height=455)
 
     with col_d1_right:
         st.markdown("**Coordinate & Flush-Face Check (`outputs/day1/eyeball.png`)**")
@@ -104,18 +104,25 @@ with tab1:
         )
 
     st.divider()
-    st.markdown("**Interactive Referee Probe:** Place two test boxes into `(590, 235, 239)` cm to verify boundary and overlap checks live.")
+    probe_pkgs = packages_d1[:2]
+    st.markdown(
+        f"**Interactive Referee Probe ({ds_d1}):** Placing Box #{probe_pkgs[0].pid} "
+        f"({probe_pkgs[0].l}×{probe_pkgs[0].w}×{probe_pkgs[0].h} cm) and Box #{probe_pkgs[1].pid} "
+        f"({probe_pkgs[1].l}×{probe_pkgs[1].w}×{probe_pkgs[1].h} cm) into `{container_d1}` cm."
+    )
     pcol1, pcol2, pcol3 = st.columns(3)
     with pcol1:
-        x1 = st.number_input("Box #1 x (cm)", 0, 590, 0)
-        y1 = st.number_input("Box #1 y (cm)", 0, 235, 0)
-        z1 = st.number_input("Box #1 z (cm)", 0, 239, 0)
+        x1 = st.number_input(f"Box #{probe_pkgs[0].pid} x (cm)", 0, container_d1[0], 0, key=f"x1_{ds_d1}")
+        y1 = st.number_input(f"Box #{probe_pkgs[0].pid} y (cm)", 0, container_d1[1], 0, key=f"y1_{ds_d1}")
+        z1 = st.number_input(f"Box #{probe_pkgs[0].pid} z (cm)", 0, container_d1[2], 0, key=f"z1_{ds_d1}")
     with pcol2:
-        x2 = st.number_input("Box #2 x (cm)", 0, 590, 100)
-        y2 = st.number_input("Box #2 y (cm)", 0, 235, 0)
-        z2 = st.number_input("Box #2 z (cm)", 0, 239, 0)
+        fits_side_x = (probe_pkgs[0].l + probe_pkgs[1].l) <= container_d1[0]
+        default_x2 = probe_pkgs[0].l if fits_side_x else 0
+        default_y2 = 0 if fits_side_x else min(probe_pkgs[0].w, container_d1[1] - probe_pkgs[1].w)
+        x2 = st.number_input(f"Box #{probe_pkgs[1].pid} x (cm)", 0, container_d1[0], default_x2, key=f"x2_{ds_d1}")
+        y2 = st.number_input(f"Box #{probe_pkgs[1].pid} y (cm)", 0, container_d1[1], default_y2, key=f"y2_{ds_d1}")
+        z2 = st.number_input(f"Box #{probe_pkgs[1].pid} z (cm)", 0, container_d1[2], 0, key=f"z2_{ds_d1}")
     with pcol3:
-        probe_pkgs = packages_d1[:2]
         probe_layout = [
             Placement(probe_pkgs[0].pid, x1, y1, z1, probe_pkgs[0].l, probe_pkgs[0].w, probe_pkgs[0].h),
             Placement(probe_pkgs[1].pid, x2, y2, z2, probe_pkgs[1].l, probe_pkgs[1].w, probe_pkgs[1].h),
@@ -126,7 +133,7 @@ with tab1:
         if res_probe["violations"]:
             st.error("\n".join(res_probe["violations"]))
         else:
-            st.success("Zero violations reported by validate().")
+            st.success("Zero violations reported by validate(). Lower Box #2 x to test overlap detection.")
 
 with tab2:
     st.subheader("Day 2 — Candidate-Corner Greedy Restarts & Exact OR-Tools CP-SAT")
