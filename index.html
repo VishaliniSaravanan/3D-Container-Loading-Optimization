@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Container Loading Optimization — Classical vs. QUBO (Days 1–5)</title>
+  <style>
+    :root {
+      --navy: #162b4d;
+      --teal: #24619c;
+      --bg: #f4f6fa;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --muted: #475569;
+      --gold-bg: #fef7e8;
+      --gold: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 20px 28px;
+      border-bottom: 4px solid var(--teal);
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+    }
+    header p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 0.94rem;
+    }
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--navy);
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--teal); color: var(--teal); }
+    .tab-btn.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+    .panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+    .panel.active { display: block; }
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-head h2 {
+      margin: 0;
+      font-size: 1.25rem;
+      color: var(--navy);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    select, .pill-link {
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .pill-link {
+      background: var(--teal);
+      color: #fff;
+      border-color: var(--teal);
+    }
+    .pill-link:hover { opacity: 0.92; }
+    .callout {
+      background: var(--gold-bg);
+      border-left: 4px solid var(--gold);
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+      font-size: 0.92rem;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--navy);
+    }
+    iframe.viewer {
+      width: 100%;
+      height: 680px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    img.figure {
+      width: 100%;
+      max-width: 980px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: block;
+      margin: 10px auto;
+      background: #fff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin: 10px 0 16px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+    }
+    th {
+      background: var(--navy);
+      color: #fff;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .link-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+    .mini-link {
+      padding: 5px 10px;
+      background: #eef3fa;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      color: var(--navy);
+      font-size: 0.84rem;
+      text-decoration: none;
+    }
+    .mini-link:hover { background: #dce7f5; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Hybrid 3D Container Loading: Classical Baselines vs. QUBO Search</h1>
+    <p>Five-Day Proof of Concept | Vishalini Saravanan | Container 590 &times; 235 &times; 239 cm | 94 Pytest Checks Passed | Zero Quantum-Advantage Claims</p>
+  </header>
+
+  <div class="container">
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" onclick="showTab('day1', this)">Day 1 &mdash; Referee &amp; Sanity</button>
+      <button class="tab-btn" onclick="showTab('day2', this)">Day 2 &mdash; Classical &amp; CP-SAT 3D</button>
+      <button class="tab-btn" onclick="showTab('day3', this)">Day 3 &mdash; Hybrid QUBO 3D</button>
+      <button class="tab-btn" onclick="showTab('day4', this)">Day 4 &mdash; Comparison Dashboards</button>
+      <button class="tab-btn" onclick="showTab('day5', this)">Day 5 &mdash; Verdict &amp; Files</button>
+    </div>
+
+    <!-- DAY 1 -->
+    <section id="day1" class="panel active">
+      <div class="panel-head">
+        <h2>Day 1 &mdash; Exact Integer-Centimetre Referee &amp; Test Suite Foundation</h2>
+        <a class="pill-link" href="outputs/day1/eyeball.png" target="_blank">Open Day 1 Image &#8599;</a>
+      </div>
+      <div class="callout">
+        <strong>What Day 1 established:</strong> One trusted validator (<code>src/day1_referee.py</code>) decides legality across bounds, payload weight, flat 90&deg; rotation (<code>l &harr; w</code>), and strict-inequality non-overlap, cross-checked against a 1 cm&sup3; voxel checker across <strong>8,000 random layouts</strong> with 0 disagreements.
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Container &amp; Scoring Rules</h3>
+          <ul>
+            <li>Dimensions: <strong>590 &times; 235 &times; 239 cm</strong> (33,137,350 cm&sup3;).</li>
+            <li>Runtime guards reject <code>float</code>, <code>NaN</code>, <code>bool</code>, and <code>&le; 0</code> sizes while accepting NumPy integers.</li>
+            <li>Valid layouts rank by <code>(packed_volume_cm3, packed_count)</code>; floating boxes are permitted by design and tracked separately.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Four Synthetic Benchmark Datasets (seed=42)</h3>
+          <ul>
+            <li><strong>small:</strong> 10 packages, 122.4% volume, 7,752 kg payload</li>
+            <li><strong>medium:</strong> 12 packages, 128.8% volume, 8,600 kg payload</li>
+            <li><strong>large:</strong> 20 packages (70&ndash;180 cm), 111.6% volume, 9,009 kg payload</li>
+            <li><strong>large_weight_stress:</strong> same 20 shapes, 3,417 kg cap (73.35% 1D bound)</li>
+          </ul>
+        </div>
+      </div>
+      <img class="figure" src="outputs/day1/eyeball.png" alt="Day 1 flush coordinate check" />
+    </section>
+
+    <!-- DAY 2 -->
+    <section id="day2" class="panel">
+      <div class="panel-head">
+        <h2>Day 2 &mdash; Classical Baseline (Restarts) &amp; Exact OR-Tools CP-SAT 3D Models</h2>
+        <div class="controls">
+          <label for="d2-solver">Method:</label>
+          <select id="d2-solver" onchange="updateDay2()">
+            <option value="greedy">Greedy Restarts (2,000 permutations)</option>
+            <option value="cpsat">OR-Tools CP-SAT Reference</option>
+          </select>
+          <label for="d2-ds">Dataset:</label>
+          <select id="d2-ds" onchange="updateDay2()">
+            <option value="small">small (10 pkgs)</option>
+            <option value="medium" selected>medium (12 pkgs)</option>
+            <option value="large">large (20 pkgs)</option>
+            <option value="large_weight_stress">large_weight_stress (20 pkgs)</option>
+          </select>
+          <a id="d2-open" class="pill-link" href="outputs/day2/greedy/medium/day2_best_medium.html" target="_blank">Open Fullscreen &#8599;</a>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>Day 2 results:</strong> 2,000 candidate-corner restarts reach <strong>56.55%</strong> (small), <strong>63.45%</strong> (medium), <strong>67.83%</strong> (large), and <strong>62.14%</strong> (stress) in 0.71&ndash;4.37 s. Exact OR-Tools CP-SAT proves optimality on small (<strong>58.48%</strong>, 0.89 s), medium (<strong>68.15%</strong>, 0.21 s), and stress (<strong>68.68%</strong>, 2.78 s), and reaches <strong>81.19%</strong> on large.
+      </div>
+      <iframe id="d2-frame" class="viewer" src="outputs/day2/greedy/medium/day2_best_medium.html" title="Day 2 interactive 3D packing viewer"></iframe>
+      <div class="link-grid">
+        <a class="mini-link" href="outputs/day2/greedy/small/day2_best_small.html" target="_blank">Greedy small HTML</a>
+        <a class="mini-link" href="outputs/day2/greedy/medium/day2_best_medium.html" target="_blank">Greedy medium HTML</a>
+        <a class="mini-link" href="outputs/day2/greedy/large/day2_best_large.html" target="_blank">Greedy large HTML</a>
+        <a class="mini-link" href="outputs/day2/greedy/large_weight_stress/day2_best_large_weight_stress.html" target="_blank">Greedy stress HTML</a>
+        <a class="mini-link" href="outputs/day2/cpsat/small/day2_cpsat_small.html" target="_blank">CP-SAT small HTML</a>
+        <a class="mini-link" href="outputs/day2/cpsat/medium/day2_cpsat_medium.html" target="_blank">CP-SAT medium HTML</a>
+        <a class="mini-link" href="outputs/day2/cpsat/large/day2_cpsat_large.html" target="_blank">CP-SAT large HTML</a>
+        <a class="mini-link" href="outputs/day2/cpsat/large_weight_stress/day2_cpsat_large_weight_stress.html" target="_blank">CP-SAT stress HTML</a>
+      </div>
+    </section>
+
+    <!-- DAY 3 -->
+    <section id="day3" class="panel">
+      <div class="panel-head">
+        <h2>Day 3 &mdash; Sparse Hybrid Classical + QUBO Prototype (Seeds 1&ndash;5)</h2>
+        <div class="controls">
+          <label for="d3-ds">Dataset:</label>
+          <select id="d3-ds" onchange="updateDay3()">
+            <option value="small">small (10 pkgs)</option>
+            <option value="medium" selected>medium (12 pkgs)</option>
+            <option value="large">large (20 pkgs)</option>
+            <option value="large_weight_stress">large_weight_stress (20 pkgs)</option>
+          </select>
+          <a id="d3-open" class="pill-link" href="outputs/day3/medium/hybrid_medium.html" target="_blank">Open Fullscreen &#8599;</a>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>Day 3 breakthrough:</strong> Replacing quadratic slack-bit payload constraints (0% raw feasibility, up to 213 s) with sparse conflict edges (<code>lam_assign = lam_overlap = 1.1</code>), mirror-reflected candidate pools (cap 600), adaptive linear weight pricing (<code>mu</code>), and <code>seeds 1&ndash;5</code> achieved <strong>100% raw feasibility</strong> across all 20 runs and matched candidate-pool optima on small (<strong>58.48%</strong>) and medium (<strong>65.65%</strong>).
+      </div>
+      <iframe id="d3-frame" class="viewer" src="outputs/day3/medium/hybrid_medium.html" title="Day 3 hybrid QUBO 3D viewer"></iframe>
+      <div class="link-grid">
+        <a class="mini-link" href="outputs/day3/small/hybrid_small.html" target="_blank">Hybrid small HTML</a>
+        <a class="mini-link" href="outputs/day3/medium/hybrid_medium.html" target="_blank">Hybrid medium HTML</a>
+        <a class="mini-link" href="outputs/day3/large/hybrid_large.html" target="_blank">Hybrid large HTML</a>
+        <a class="mini-link" href="outputs/day3/large_weight_stress/hybrid_large_weight_stress.html" target="_blank">Hybrid stress HTML</a>
+      </div>
+    </section>
+
+    <!-- DAY 4 -->
+    <section id="day4" class="panel">
+      <div class="panel-head">
+        <h2>Day 4 &mdash; Interactive Side-by-Side 3D Dashboards (Greedy vs. Hybrid vs. Full CP-SAT)</h2>
+        <div class="controls">
+          <label for="d4-ds">Dataset:</label>
+          <select id="d4-ds" onchange="updateDay4()">
+            <option value="small">small (10 pkgs)</option>
+            <option value="medium">medium (12 pkgs)</option>
+            <option value="large">large (20 pkgs)</option>
+            <option value="large_weight_stress" selected>large_weight_stress (20 pkgs)</option>
+          </select>
+          <a id="d4-open" class="pill-link" href="outputs/day4/dashboard_large_weight_stress.html" target="_blank">Open Fullscreen &#8599;</a>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>Rotate all three methods side by side:</strong> Notice floating stacked items vs. floor-supported layouts, plus penalty, sampler (<code>TabuSampler</code> leads all 4 tiers in 5 s solver time), ablation, and <code>min_support=1.0</code> experiments.
+      </div>
+      <iframe id="d4-frame" class="viewer" src="outputs/day4/dashboard_large_weight_stress.html" title="Day 4 side-by-side 3D comparison dashboard"></iframe>
+      <div class="link-grid">
+        <a class="mini-link" href="outputs/day4/dashboard_small.html" target="_blank">Dashboard small HTML</a>
+        <a class="mini-link" href="outputs/day4/dashboard_medium.html" target="_blank">Dashboard medium HTML</a>
+        <a class="mini-link" href="outputs/day4/dashboard_large.html" target="_blank">Dashboard large HTML</a>
+        <a class="mini-link" href="outputs/day4/dashboard_large_weight_stress.html" target="_blank">Dashboard stress HTML</a>
+        <a class="mini-link" href="outputs/day4/comparison_bar.png" target="_blank">Comparison chart PNG</a>
+        <a class="mini-link" href="outputs/day4/samplers.png" target="_blank">Samplers chart PNG</a>
+        <a class="mini-link" href="outputs/day4/sweep_lambda_mu_large_weight_stress.png" target="_blank">Penalty sweep PNG</a>
+      </div>
+    </section>
+
+    <!-- DAY 5 -->
+    <section id="day5" class="panel">
+      <div class="panel-head">
+        <h2>Day 5 &mdash; Quantitative Verdict, Decision Matrix &amp; Deliverables</h2>
+        <div class="controls">
+          <a class="pill-link" href="docs/DAY5_REPORT.pdf" target="_blank">Technical Report PDF (4p) &#8599;</a>
+          <a class="pill-link" href="docs/presentation.pptx" target="_blank">Download Slides (PPTX)</a>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Dataset</th>
+            <th>FFD (1 run)</th>
+            <th>Greedy Restarts (5 seeds, equal time)</th>
+            <th>Hybrid QUBO sa (5 seeds 1&ndash;5)</th>
+            <th>Pool CP-SAT</th>
+            <th>Full 3D CP-SAT</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>small</strong> (10 pkgs)</td>
+            <td>50.63% (3/10)</td>
+            <td>56.55% &plusmn; 0.00 (4/10, 8.33 s)</td>
+            <td><strong>57.71% &plusmn; 0.94</strong> / best 58.48% (5/10)</td>
+            <td>58.48% OPTIMAL (1.58 s)</td>
+            <td><strong>58.48% OPTIMAL</strong> (0.29 s)</td>
+          </tr>
+          <tr>
+            <td><strong>medium</strong> (12 pkgs)</td>
+            <td>57.41% (6/12)</td>
+            <td>63.45% &plusmn; 0.00 (7/12, 8.17 s)</td>
+            <td><strong>64.58% &plusmn; 1.34</strong> / best 65.65% (8/12)</td>
+            <td>65.65% OPTIMAL (2.40 s)</td>
+            <td><strong>68.15% OPTIMAL</strong> (0.16 s)</td>
+          </tr>
+          <tr>
+            <td><strong>large</strong> (20 pkgs)</td>
+            <td>62.72% (9/20)</td>
+            <td>69.12% &plusmn; 1.51 / <strong>72.00%</strong> (14/20)</td>
+            <td>69.31% &plusmn; 0.71 / 70.27% (14/20, 6.64 s)</td>
+            <td>72.19% FEASIBLE (81.30% bd)</td>
+            <td><strong>81.35% FEASIBLE</strong> (91.54% bd)</td>
+          </tr>
+          <tr>
+            <td><strong>large_weight_stress</strong> (20 pkgs, 3,417 kg)</td>
+            <td>40.96% (4/20)</td>
+            <td>62.54% &plusmn; 0.81 / <strong>63.50%</strong> (10/20)</td>
+            <td>62.04% &plusmn; 0.85 / 63.05% (10/20, 5.77 s)</td>
+            <td>65.66% FEASIBLE (71.39% bd)</td>
+            <td><strong>68.68% OPTIMAL</strong> (1.78 s)</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Decision Matrix</h3>
+          <ul>
+            <li><strong>Instant dispatch (&lt; 10 ms):</strong> FFD / short restarts</li>
+            <li><strong>Static 10&ndash;20 box manifests:</strong> OR-Tools CP-SAT (&lt; 2 s OPTIMAL on 3 tiers)</li>
+            <li><strong>Zero floating overhangs today:</strong> Support-aware greedy (<code>min_support=1.0</code>, 3.7&ndash;5.9 pt trade-off on 20-box loads)</li>
+            <li><strong>Discrete QUBO menu search:</strong> <code>TabuSampler</code> over <code>sa</code>/<code>pimc</code></li>
+            <li><strong>Quantum hardware today:</strong> Not warranted at 10&ndash;20 boxes</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Scope Boundaries &amp; Notes</h3>
+          <ul>
+            <li>Flat 90&deg; (<code>l &harr; w</code>) rotation only; full 6-DOF flips intentionally omitted.</li>
+            <li>Vertical support omitted by referee; quantified separately in <code>kpis.csv</code> &amp; <code>support_cost.csv</code>.</li>
+            <li>All 5 runs share candidate <code>seed=42</code>; <code>samplers.csv</code> measures solver time only.</li>
+            <li>Links: <a href="outputs/day4/comparison_table.md" target="_blank">comparison_table.md</a> &middot; <a href="outputs/final/findings.md" target="_blank">findings.md</a> &middot; <a href="DECISIONS.md" target="_blank">DECISIONS.md</a></li>
+          </ul>
+        </div>
+      </div>
+      <img class="figure" src="outputs/day4/comparison_bar.png" alt="Method utilisation comparison chart" />
+    </section>
+  </div>
+
+  <script>
+    function showTab(id, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+    function updateDay2() {
+      const solver = document.getElementById('d2-solver').value;
+      const ds = document.getElementById('d2-ds').value;
+      const file = solver === 'greedy'
+        ? `outputs/day2/greedy/${ds}/day2_best_${ds}.html`
+        : `outputs/day2/cpsat/${ds}/day2_cpsat_${ds}.html`;
+      document.getElementById('d2-frame').src = file;
+      document.getElementById('d2-open').href = file;
+    }
+    function updateDay3() {
+      const ds = document.getElementById('d3-ds').value;
+      const file = `outputs/day3/${ds}/hybrid_${ds}.html`;
+      document.getElementById('d3-frame').src = file;
+      document.getElementById('d3-open').href = file;
+    }
+    function updateDay4() {
+      const ds = document.getElementById('d4-ds').value;
+      const file = `outputs/day4/dashboard_${ds}.html`;
+      document.getElementById('d4-frame').src = file;
+      document.getElementById('d4-open').href = file;
+    }
+  </script>
+</body>
+</html>

@@ -109,6 +109,9 @@ A layout is valid only with zero violations (`validate()` in [src/day1_referee.p
 ## Project Structure
 ```text
 Container_Optimization/
+├── app.py                     # All-in-one Day 1-4 interactive Streamlit app (streamlit run app.py)
+├── index.html                 # Static multi-day interactive 3D showcase portal (Vercel-ready)
+├── vercel.json                # Static header configuration for same-origin 3D HTML embeds
 ├── README.md                  # Chronological Day 1-5 results, Final Outcome & reproduction guide
 ├── requirements.txt           # Python dependencies
 ├── DECISIONS.md               # Design choices, proofs & trade-offs
